@@ -363,3 +363,102 @@ test('barangay profile is readable by staff, editable by administrators, and ren
     await admin.patch('/api/barangay').set('Origin', origin).set('X-CSRF-Token', adminCsrf).send({ name: 'Lahug', hall_address: null, contact_number: null });
   }
 });
+
+test('superadmins manage administrators of any barangay and cannot open barangay workspaces', async (t) => {
+  const { app } = await openIsolatedApp(t);
+  const superadmin = request.agent(app);
+  const superCsrf = await signedIn(superadmin, 'demo_super', credentials.a.password);
+  const me = await superadmin.get('/api/auth/me');
+  assert.equal(me.body.data.user.role, 'superadmin');
+  assert.equal(me.body.data.user.barangay, null);
+  assert.equal((await superadmin.get('/api/blotters')).status, 403, 'a superadmin has no barangay workspace');
+  assert.equal((await superadmin.get('/api/overview')).status, 403);
+  assert.equal((await superadmin.get('/api/accounts')).status, 403);
+
+  const admin = request.agent(app);
+  await signedIn(admin, credentials.a.username, credentials.a.password);
+  assert.equal((await admin.get('/api/superadmin/admins')).status, 403, 'barangay admins cannot use superadmin pages');
+
+  const barangays = await superadmin.get('/api/superadmin/barangays');
+  assert.equal(barangays.status, 200);
+  const target = barangays.body.data.find((row) => row.slug === 'lapu-lapu-city-agus');
+  assert.ok(target, JSON.stringify(barangays.body.data.slice(0, 3)));
+  const password = 'Synthetic-Pass-2026';
+  const username = `agus.${Date.now().toString(36)}`;
+  const created = await superadmin.post('/api/superadmin/admins').set('Origin', origin).set('X-CSRF-Token', superCsrf).send({ barangay_id: target.id, username, display_name: 'Synthetic Agus Admin', password });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.barangay.name, target.name);
+  const adminId = created.body.data.id;
+  assert.equal((await superadmin.post('/api/superadmin/admins').set('Origin', origin).set('X-CSRF-Token', superCsrf).send({ barangay_id: target.id, username, display_name: 'Dup', password })).status, 409);
+
+  const newAdmin = request.agent(app);
+  await signedIn(newAdmin, username, password);
+  const newMe = await newAdmin.get('/api/auth/me');
+  assert.equal(newMe.body.data.user.role, 'admin');
+  assert.equal(newMe.body.data.user.barangay.slug, 'lapu-lapu-city-agus');
+
+  const staffId = (await admin.get('/api/accounts')).body.data.find((row) => row.username === 'demo_a_staff').id;
+  assert.equal((await superadmin.patch(`/api/superadmin/admins/${staffId}`).set('Origin', origin).set('X-CSRF-Token', superCsrf).send({ display_name: 'Not an admin' })).status, 404, 'only administrator accounts are managed here');
+
+  const archived = await superadmin.patch(`/api/superadmin/admins/${adminId}`).set('Origin', origin).set('X-CSRF-Token', superCsrf).send({ is_active: false });
+  assert.equal(archived.status, 200, JSON.stringify(archived.body));
+  assert.equal(archived.body.data.is_active, false);
+  assert.equal((await newAdmin.get('/api/auth/me')).status, 401, 'archiving ends the admin session');
+  const listed = await superadmin.get('/api/superadmin/admins');
+  assert.equal(listed.body.data.some((row) => row.id === adminId && row.is_active === false), true, 'archived admins stay listed, never deleted');
+  const restored = await superadmin.patch(`/api/superadmin/admins/${adminId}`).set('Origin', origin).set('X-CSRF-Token', superCsrf).send({ is_active: true });
+  assert.equal(restored.body.data.is_active, true);
+  const reset = await superadmin.post(`/api/superadmin/admins/${adminId}/password`).set('Origin', origin).set('X-CSRF-Token', superCsrf).send({ password: 'Reset-Pass-2026' });
+  assert.equal(reset.status, 200, JSON.stringify(reset.body));
+  await signedIn(request.agent(app), username, 'Reset-Pass-2026');
+});
+
+test('drafts can be edited with a history entry, and other records cannot', async (t) => {
+  const { app } = await openIsolatedApp(t);
+  const staff = request.agent(app);
+  const csrf = await signedIn(staff, credentials.a.username, credentials.a.password);
+  const draft = await staff.post('/api/blotters').set('Origin', origin).set('X-CSRF-Token', csrf).send({ ...base, status: 'draft' });
+  assert.equal(draft.status, 201, JSON.stringify(draft.body));
+  const { id, case_id: caseId } = draft.body.data;
+  const edit = (body) => staff.patch(`/api/blotters/${id}`).set('Origin', origin).set('X-CSRF-Token', csrf).send(body);
+
+  const unchanged = await edit({ intake: { ...base, status: 'draft' }, expected_version: 1 });
+  assert.equal(unchanged.status, 200, JSON.stringify(unchanged.body));
+  assert.equal(unchanged.body.data.version, 1, 'saving with no changes does not bump the version');
+
+  const edited = await edit({ intake: { ...base, status: 'draft', sitio: 'Synthetic Purok 9', narrative: 'Corrected synthetic narrative.' }, expected_version: 1 });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(edited.body.data.sitio, 'Synthetic Purok 9');
+  assert.equal(edited.body.data.case_id, caseId, 'the case number never changes');
+  assert.equal(edited.body.data.version, 2);
+  const events = await staff.get(`/api/blotters/${id}/events`);
+  const editEvent = events.body.data.find((event) => event.event_type === 'draft_edited');
+  assert.ok(editEvent, JSON.stringify(events.body.data));
+  assert.match(editEvent.reason, /sitio, narrative/);
+
+  assert.equal((await edit({ intake: { ...base, status: 'draft' }, expected_version: 1 })).status, 409, 'a stale version is rejected');
+  assert.equal((await edit({ intake: { ...base, status: 'pending_lupon' }, expected_version: 2 })).status, 422, 'editing cannot submit the draft');
+
+  const submitted = await staff.patch(`/api/blotters/${id}/status`).set('Origin', origin).set('X-CSRF-Token', csrf).send({ status: 'pending_lupon', expected_version: 2 });
+  assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+  const locked = await edit({ intake: { ...base, status: 'draft', sitio: 'Too late' }, expected_version: 3 });
+  assert.equal(locked.status, 409, JSON.stringify(locked.body));
+
+  const other = request.agent(app);
+  const otherCsrf = await signedIn(other, credentials.b.username, credentials.b.password);
+  assert.equal((await other.patch(`/api/blotters/${id}`).set('Origin', origin).set('X-CSRF-Token', otherCsrf).send({ intake: { ...base, status: 'draft' }, expected_version: 3 })).status, 404);
+});
+
+test('failed logins lock only that username, and successful logins never count', async (t) => {
+  const { app } = await openIsolatedApp(t);
+  for (let attempt = 0; attempt < 12; attempt += 1) await signedIn(request.agent(app), credentials.b.username, credentials.b.password);
+  const attacker = request.agent(app);
+  const token = (await attacker.get('/api/auth/csrf')).body.data.csrf_token;
+  const statuses = [];
+  for (let attempt = 0; attempt < 11; attempt += 1) {
+    statuses.push((await attacker.post('/api/auth/login').set('Origin', origin).set('X-CSRF-Token', token).send({ username: 'demo_a_staff', password: 'wrong-password-1' })).status);
+  }
+  assert.deepEqual(statuses.slice(0, 10), Array(10).fill(401));
+  assert.equal(statuses[10], 429);
+  await signedIn(request.agent(app), credentials.a.username, credentials.a.password);
+});

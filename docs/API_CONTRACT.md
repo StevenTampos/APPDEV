@@ -92,6 +92,7 @@ Use password hashing, a MySQL session store, HttpOnly/SameSite=Lax cookie, Secur
 - `GET /api/blotters`: paginated tenant list. Default excludes drafts, orders `submitted_at DESC, id DESC`. Explicit `status=draft` lists drafts ordered `created_at DESC, id DESC`.
 - `GET /api/blotters/:id`: full tenant-scoped `Blotter`.
 - `GET /api/blotters/:id/events`: `{ "data": [CaseEvent] }`, chronological events, scoped through the parent blotter. Events include `id`, `event_type`, `actor_id`, `actor_name`, `created_at`, `from_status`, `to_status`, `reason`.
+- `PATCH /api/blotters/:id`: edit a draft. Body `{ "intake": <complete intake body with status "draft">, "expected_version": 1 }`. Only records whose status is `draft` can be edited (409 `CONFLICT` otherwise, or for a stale version). Case number, tenant, creator and creation time never change. A change increments `version` and appends a `draft_edited` event whose `reason` lists the changed fields; saving with no changes returns the record unchanged. Submitting a draft still goes through the status endpoint.
 - `PATCH /api/blotters/:id/status`: `{ "status": "settled_at_desk", "expected_version": 1, "reason": "Optional explanation" }`. Returns full updated blotter. `expected_version` is required; updates increment version atomically and append an event. Stale version or same-status update returns 409; reload before retrying.
 
 A returned `Blotter` includes all intake fields plus `id`, `case_id`, `barangay_id`, `city_id`, `created_by`, `creator_name`, `created_at`, `submitted_at` (null for draft), `updated_at`, `version` (starts 1), `source` (`walk_in` or `resident_report`), and `resident_report_id` (null for walk-in).
@@ -180,3 +181,19 @@ Account management and barangay profile edits require a session whose `role` is 
 
 - `GET /api/barangay`: `{ "data": { id, name, code, slug, hall_address, contact_number, city: { id, name }, report_url } }` for the caller's barangay. Staff may read it.
 - `PATCH /api/barangay` (administrators only): body contains at least one of `name` (1–120 characters), `hall_address` (at most 255 characters; null or blank for none), and `contact_number` (null or blank for none; otherwise 7–20 characters of digits, spaces, `+`, `-`, `(`, `)` with at least 7 digits). `code` and `slug` are fixed and rejected as unknown fields. Returns the same shape as the GET. A rename updates the administrator's session.
+
+## 9. Superadministrators
+
+A `superadmin` account has no barangay: `/api/auth/me` returns `barangay`, `city` and `report_url` as `null`. It cannot use barangay workspace endpoints (`/api/blotters`, `/api/resident-reports`, `/api/overview`, `/api/accounts`, `/api/barangay` return 403 `FORBIDDEN`). Superadmin endpoints require `role: "superadmin"`; others receive 403. The first superadmin is created with `npm run db:create-admin -- --superadmin <username> "<Display Name>"`.
+
+Nothing is deleted. Archiving an administrator sets `is_active` to false, ends their sessions and blocks sign-in; restoring sets it back to true.
+
+- `GET /api/superadmin/barangays`: `{ "data": [{ id, name, slug, city_name, active_admins }] }` ordered by city and name.
+- `GET /api/superadmin/admins`: `{ "data": [Admin] }`, where Admin is `{ id, username, display_name, is_active, created_at, barangay: { id, name, city_name } }`. Only `admin` accounts are listed; archived ones stay listed.
+- `POST /api/superadmin/admins`: body `{ barangay_id, username, display_name, password }` with the same rules as account creation; the role is always `admin`. Returns 201 with the Admin. A taken username returns 409.
+- `PATCH /api/superadmin/admins/:id`: body contains `display_name` and/or `is_active`. Returns the Admin. Non-admin IDs return 404.
+- `POST /api/superadmin/admins/:id/password`: body `{ password }`. Ends the administrator's sessions.
+
+## 10. Sign-in limits
+
+Only failed sign-ins count: 10 failures for the same IP and username within 15 minutes return 429 `RATE_LIMITED` until the window ends; a successful sign-in clears the count. Public report submissions are limited to 30 per IP per 15 minutes.

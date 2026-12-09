@@ -24,6 +24,19 @@ export function requireUser(req, _res, next) {
   next();
 }
 
+// Barangay workspace routes: a superadmin has no barangay, so it cannot use them.
+export function requireTenant(req, _res, next) {
+  if (!req.session?.user) return next(new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.'));
+  if (req.session.user.barangay_id === null) return next(new HttpError(403, 'FORBIDDEN', 'This page is for barangay staff accounts.'));
+  next();
+}
+
+export function requireSuperadmin(req, _res, next) {
+  if (!req.session?.user) return next(new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.'));
+  if (req.session.user.role !== 'superadmin') return next(new HttpError(403, 'FORBIDDEN', 'Only superadministrators can do this.'));
+  next();
+}
+
 export function requireAdmin(req, _res, next) {
   if (!req.session?.user) return next(new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.'));
   if (req.session.user.role !== 'admin') return next(new HttpError(403, 'FORBIDDEN', 'Only barangay administrators can do this.'));

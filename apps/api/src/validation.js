@@ -188,6 +188,23 @@ export function validateAccountUpdate(body) {
   return { ok: true, value };
 }
 
+export function validateNewAdmin(body) {
+  const fields = unknownFields(body, new Set(['barangay_id', 'username', 'display_name', 'password']));
+  if (fields.body) return { ok: false, fields };
+  const { barangay_id: barangayId, ...account } = body;
+  const checked = validateNewAccount({ ...account, role: 'admin' });
+  if (!checked.ok) Object.assign(fields, checked.fields);
+  if (!Number.isSafeInteger(barangayId) || barangayId < 1) fields.barangay_id = 'Choose a barangay';
+  if (Object.keys(fields).length) return { ok: false, fields };
+  return { ok: true, value: { ...checked.value, barangay_id: barangayId } };
+}
+
+export function validateAdminUpdate(body) {
+  const fields = unknownFields(body, new Set(['display_name', 'is_active']));
+  if (Object.keys(fields).length) return { ok: false, fields };
+  return validateAccountUpdate(body);
+}
+
 export function validatePasswordReset(body) {
   const fields = unknownFields(body, new Set(['password']));
   if (fields.body) return { ok: false, fields };

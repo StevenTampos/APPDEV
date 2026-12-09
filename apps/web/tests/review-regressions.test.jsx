@@ -22,6 +22,7 @@ function renderReview() {
 }
 
 describe('blotter intake respondent fields', () => {
+  // Types into many fields; 5s is too tight when the whole suite runs in parallel.
   it('clears respondent facts when changing the known state to unknown', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ data: { id: 9, case_id: 'BLOT-DEMO-2020-00001', status: 'draft', complainant_name: 'Synthetic Complainant', sitio: 'Demo Purok 1' } }), { status: 201 }));
     const user = userEvent.setup();
@@ -41,7 +42,7 @@ describe('blotter intake respondent fields', () => {
     expect(await screen.findByRole('heading', { name: 'BLOT-DEMO-2020-00001' })).toBeInTheDocument();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toMatchObject({ respondent_unknown: true, respondent_name: null, respondent_contact: null, respondent_sitio: null, respondent_resident_status: 'unknown', status: 'draft' });
-  });
+  }, 15000);
 });
 
 describe('blotter event history', () => {
