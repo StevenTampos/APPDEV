@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, FileText, RotateCw, Search } from 'lucide-react';
 import { api, queryString } from '../../api/client.js';
 import { formatManilaDateTime } from '../../utils/intake.js';
 import { categoryLabel, statusLabel } from '../../utils/display.js';
+import { ReportQrScanner } from './ReportQrScanner.jsx';
 
 export function ResidentReportsPage() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [status, setStatus] = useState(params.get('status') || 'pending_review');
   const [q, setQ] = useState(params.get('q') || '');
   const [page, setPage] = useState(Number(params.get('page')) || 1);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupError, setLookupError] = useState('');
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try { setResult(await api.getList(`/resident-reports${queryString({ status, q, page, page_size: 20 })}`)); }
@@ -25,8 +29,27 @@ export function ResidentReportsPage() {
   const applySearch = (event) => { event.preventDefault(); const nextPage = 1; setPage(nextPage); setParams(queryString({ status, q, page: nextPage }).slice(1)); };
   const pageTo = (nextPage) => { setPage(nextPage); setParams(queryString({ status, q, page: nextPage }).slice(1)); };
   const selectStatus = (nextStatus) => { const nextPage = 1; setPage(nextPage); setStatus(nextStatus); setParams(queryString({ status: nextStatus, q, page: nextPage }).slice(1)); };
+  const findByReference = useCallback(async (reference) => {
+    setLookupError('');
+    setLookupBusy(true);
+    try {
+      const statuses = ['pending_review', 'approved', 'rejected'];
+      const results = await Promise.all(statuses.map((reportStatus) => api.getList(`/resident-reports${queryString({ status: reportStatus, q: reference, page: 1, page_size: 20 })}`)));
+      const report = results.flatMap((list) => list.items).find((item) => item.reference === reference);
+      if (!report) {
+        setLookupError('No matching report was found in your barangay.');
+        return;
+      }
+      navigate(`/resident-reports/${report.id}`);
+    } catch (cause) {
+      setLookupError(cause.message);
+    } finally {
+      setLookupBusy(false);
+    }
+  }, [navigate]);
   return <div className="page-wrap">
     <header className="page-heading"><div><p className="greeting">Resident-submitted incidents</p><h1>Resident Reports</h1><p>Original submissions stay unchanged. Review before making an official record.</p></div><span className="queue-note"><span className="queue-dot" /> Private staff queue</span></header>
+    <ReportQrScanner onReference={findByReference} lookupBusy={lookupBusy} lookupError={lookupError} />
     <section className="queue-tabs" aria-label="Filter resident reports by status"><button className={status === 'pending_review' ? 'queue-tab queue-tab-active' : 'queue-tab'} aria-pressed={status === 'pending_review'} onClick={() => selectStatus('pending_review')}>Pending review</button><button className={status === 'approved' ? 'queue-tab queue-tab-active' : 'queue-tab'} aria-pressed={status === 'approved'} onClick={() => selectStatus('approved')}>Approved</button><button className={status === 'rejected' ? 'queue-tab queue-tab-active' : 'queue-tab'} aria-pressed={status === 'rejected'} onClick={() => selectStatus('rejected')}>Rejected</button></section>
     <form className="queue-search" onSubmit={applySearch}><Search size={16} /><input aria-label="Search reference or reporter name" value={q} maxLength={160} onChange={(event) => setQ(event.target.value)} placeholder="Reference or reporter name" /><button className="button button-secondary" type="submit">Search</button></form>
     <section className="record-section" aria-label="Resident reports"><div className="record-section-top"><div><h2>{statusLabel(status)}</h2><p>{loading ? 'Loading reports…' : error ? 'Reports unavailable' : `${Number(meta.total).toLocaleString()} reports`}</p></div>{error && <button className="button button-quiet" onClick={load}><RotateCw size={15} /> Retry</button>}</div>

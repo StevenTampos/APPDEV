@@ -247,6 +247,15 @@ button { color: inherit; }
 /* Resident report review */
 .queue-note { display: inline-flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid #dce8de; border-radius: 4px; color: #4d6755; background: #f7faf7; font-size: 10px; }
 .queue-dot { width: 7px; height: 7px; border-radius: 50%; background: #60936b; }
+.qr-scanner-panel { margin: 0 0 17px; padding: 15px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.qr-scanner-heading h2 { margin: 0; color: #304147; font-family: Manrope, sans-serif; font-size: 13px; }
+.qr-scanner-heading p { margin: 5px 0 12px; color: #748085; font-size: 10px; }
+.qr-scanner-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qr-scanner-controls input[type="file"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.qr-scanner-controls input[type="file"]:focus-visible + label { outline: 3px solid rgb(73 120 185 / 25%); outline-offset: 2px; }
+.qr-scanner-controls label[aria-disabled="true"] { cursor: not-allowed; opacity: .55; }
+.qr-camera-preview { display: block; width: min(100%, 360px); max-height: 270px; margin-top: 12px; border: 1px solid var(--line); border-radius: 4px; background: #172321; object-fit: cover; }
+.qr-scanner-error { margin: 10px 0 0; font-size: 11px; }
 .queue-tabs { display: flex; gap: 4px; margin: 0 0 12px; padding-bottom: 0; border-bottom: 1px solid #dce3df; }
 .queue-tab { position: relative; padding: 10px 13px; border: 0; color: #68777b; background: transparent; font-size: 11px; cursor: pointer; }
 .queue-tab:hover { color: #253b39; }
@@ -300,6 +309,9 @@ button { color: inherit; }
 .public-success h1 { margin: 6px 0 11px; color: #23373e; font-family: Manrope, sans-serif; font-size: 24px; letter-spacing: -.5px; }
 .public-success > p:not(.greeting) { color: #637176; font-size: 12px; }
 .ack-reference { display: inline-block; margin: 3px 0 8px; color: #285944; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 16px; overflow-wrap: anywhere; }
+.acknowledgement-qr { width: fit-content; margin: 16px auto 10px; padding: 8px; border: 1px solid #e5eae6; background: #fff; }
+.acknowledgement-qr canvas { display: block; max-width: 100%; height: auto; }
+.public-success > .button { display: flex; width: fit-content; align-items: center; gap: 7px; margin: 0 auto 12px; }
 .public-success .notice { margin: 15px 0; }
 .public-success .notice p { margin: 0; }
 

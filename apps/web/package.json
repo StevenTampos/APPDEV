@@ -13,6 +13,7 @@
   "dependencies": {
     "@vitejs/plugin-react": "4.5.2",
     "lucide-react": "0.468.0",
+    "qr-scanner": "1.4.2",
     "qrcode.react": "4.2.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",

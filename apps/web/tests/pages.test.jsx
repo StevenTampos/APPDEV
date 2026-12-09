@@ -23,6 +23,35 @@ describe('public reporting', () => {
     await user.click(screen.getByRole('button', { name: /send report/i }));
     expect(await screen.findByText(/enter your full name/i)).toBeInTheDocument();
   });
+
+  it('shows a downloadable QR containing the acknowledgement reference after submission', async () => {
+    const user = userEvent.setup();
+    const reference = 'RPT-abcdefghijklmnopqrstuvwxyz123456';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).endsWith('/reports')) {
+        return new Response(JSON.stringify({ data: { reference, status: 'pending_review', submitted_at: '2026-10-06T12:30:00.000Z' } }), { status: 201 });
+      }
+      return new Response(JSON.stringify({ data: { name: 'Demo Barangay', slug: 'demo-barangay', city_name: 'Demo City', report_url: 'https://example.test/report/demo-barangay' } }), { status: 200 });
+    });
+    const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,qr');
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderApp('/report/demo-barangay');
+    await screen.findByRole('heading', { name: /report an incident/i });
+    await user.type(screen.getByLabelText(/your full name/i), 'Synthetic Reporter');
+    await user.selectOptions(screen.getByLabelText(/incident category/i), 'others');
+    await user.type(screen.getByLabelText(/date and time/i), '2026-10-06T09:00');
+    await user.type(screen.getByLabelText(/incident sitio/i), 'Demo Purok 1');
+    await user.type(screen.getByLabelText(/what happened/i), 'Synthetic incident narrative');
+    await user.click(screen.getByRole('button', { name: /send report/i }));
+
+    const qr = await screen.findByRole('img', { name: `QR code for ${reference}` });
+    expect(qr).toHaveAttribute('data-value', reference);
+    await user.click(screen.getByRole('button', { name: /download acknowledgement qr/i }));
+    expect(toDataURL).toHaveBeenCalledWith('image/png');
+    expect(anchorClick).toHaveBeenCalledOnce();
+    expect(anchorClick.mock.instances[0].download).toBe(`${reference}.png`);
+    expect(fetchMock).toHaveBeenCalledWith('/api/public/barangays/demo-barangay/reports', expect.objectContaining({ method: 'POST' }));
+  });
 });
 
 describe('staff sign-in', () => {

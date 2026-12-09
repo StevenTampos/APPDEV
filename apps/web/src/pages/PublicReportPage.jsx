@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, ShieldCheck } from 'lucide-react';
+import { Check, Download, ShieldCheck } from 'lucide-react';
 import { ApiError, api } from '../api/client.js';
 import { blankResidentReport, buildResidentReport, validateResidentReport } from '../features/reports/validation.js';
 import { CATEGORY_OPTIONS, formatManilaDateTime } from '../utils/intake.js';
@@ -20,6 +20,8 @@ export function PublicReportPage() {
   const [error, setError] = useState('');
   const [ack, setAck] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+  const acknowledgementQrRef = useRef(null);
   useEffect(() => {
     let alive = true;
     api.publicGet(`/public/barangays/${encodeURIComponent(slug)}`).then((data) => { if (alive) setBarangay(data); }).catch((cause) => { if (alive) setBarangayError(cause.message); }).finally(() => { if (alive) setLoadingBarangay(false); });
@@ -58,8 +60,30 @@ export function PublicReportPage() {
     } finally { setBusy(false); }
   };
 
+  const downloadAcknowledgementQr = () => {
+    const canvas = acknowledgementQrRef.current?.querySelector('canvas');
+    if (!canvas) {
+      setDownloadError('The QR image is not ready yet. Please try again.');
+      return;
+    }
+    let image;
+    try {
+      image = canvas.toDataURL('image/png');
+    } catch {
+      setDownloadError('Could not prepare the QR image. Keep the acknowledgement reference shown above.');
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = image;
+    link.download = `${ack.reference}.png`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setDownloadError('');
+  };
+
   const reportUrl = barangay?.report_url || `${window.location.origin}/report/${encodeURIComponent(slug)}`;
-  if (ack) return <main className="public-page"><header className="public-header"><Link className="wordmark" to={`/report/${encodeURIComponent(slug)}`}><span className="wordmark-mark">eB</span><span>eBarangay<span className="wordmark-soft">Mo</span></span></Link></header><section className="public-success"><span className="success-icon"><Check size={23} /></span><p className="greeting">Submission received</p><h1>Your report is with the barangay</h1><p>Your acknowledgement reference is:</p><strong className="ack-reference">{ack.reference}</strong><p className="small-note">Submitted {formatManilaDateTime(ack.submitted_at)} · Pending staff review</p><div className="notice notice-neutral"><ShieldCheck size={18} /><p>Keep this reference for your records. It is an acknowledgement only; it does not provide case lookup, confirm an official blotter, or request emergency help.</p></div><button className="button button-secondary" onClick={() => { setAck(null); setValues(blankResidentReport()); }}>Submit another report</button></section></main>;
+  if (ack) return <main className="public-page"><header className="public-header"><Link className="wordmark" to={`/report/${encodeURIComponent(slug)}`}><span className="wordmark-mark">eB</span><span>eBarangay<span className="wordmark-soft">Mo</span></span></Link></header><section className="public-success"><span className="success-icon"><Check size={23} /></span><p className="greeting">Submission received</p><h1>Your report is with the barangay</h1><p>Your acknowledgement reference is:</p><strong className="ack-reference">{ack.reference}</strong><p className="small-note">Submitted {formatManilaDateTime(ack.submitted_at)} · Pending staff review</p><div className="acknowledgement-qr" ref={acknowledgementQrRef}><QRCodeCanvas value={ack.reference} size={192} includeMargin /></div><button className="button button-secondary" type="button" onClick={downloadAcknowledgementQr}><Download size={15} /> Download acknowledgement QR</button>{downloadError && <p className="field-error" role="alert">{downloadError}</p>}<div className="notice notice-neutral"><ShieldCheck size={18} /><p>Keep this reference and QR for your records. Barangay staff can scan the QR to locate it for review. It does not provide public case lookup, confirm an official blotter, or request emergency help.</p></div><button className="button button-quiet" onClick={() => { setAck(null); setValues(blankResidentReport()); setDownloadError(''); }}>Submit another report</button></section></main>;
 
   return <main className="public-page"><header className="public-header"><Link className="wordmark" to={`/report/${encodeURIComponent(slug)}`}><span className="wordmark-mark">eB</span><span>eBarangay<span className="wordmark-soft">Mo</span></span></Link><span className="public-tag">Community reporting</span></header><div className="public-content">
     <section className="public-intro"><p className="greeting">Barangay incident reporting</p><h1>Report an incident</h1><p>Send a report to the appropriate barangay for staff review.</p><div className="target-barangay">{loadingBarangay ? 'Loading barangay…' : barangayError ? 'Barangay unavailable' : <><span className="target-mark">{barangay?.code?.slice(0, 2) || 'BR'}</span><div><strong>{barangay?.name}</strong><span>{barangay?.city_name}</span></div></>}</div></section>
