@@ -94,7 +94,7 @@ npm run dev:api
 npm run dev:web
 ```
 
-Open **http://127.0.0.1:5173/login**. Use the seeded synthetic account `demo_a` or `demo_b` and the password in `DEMO_PASSWORD` (default: `DemoOnly!2026`). `demo_a` is an administrator of Lahug (Cebu City, slug `cebu-city-lahug`) and `demo_b` is an administrator of Subangdaku (Mandaue City, slug `mandaue-city-subangdaku`). `demo_a_staff` is a desk-staff account in Lahug and cannot open Accounts. These demo identities and records are for local demonstration only.
+Open **http://127.0.0.1:5173/login**. Use the seeded synthetic account `demo_a` or `demo_b` and the password in `DEMO_PASSWORD` (default: `DemoOnly!2026`). `demo_a` is an administrator of Lahug (Cebu City, slug `cebu-city-lahug`) and `demo_b` is an administrator of Subangdaku (Mandaue City, slug `mandaue-city-subangdaku`). `demo_a_staff` is a desk-staff account in Lahug and cannot open Accounts. `demo_super` is a superadministrator: it has no barangay and only sees the Administrators page, where it creates, renames, archives and restores barangay administrators. These demo identities and records are for local demonstration only.
 
 The seed loads the official barangay lists for Cebu City (80), Mandaue City (27), and Lapu-Lapu City (30) from `database/barangays.js`. Earlier "Demo Barangay A/B" rows are left in place but the demo accounts no longer use them.
 
@@ -104,6 +104,16 @@ To create a real administrator for a barangay, put the password in the environme
 $env:NEW_ADMIN_PASSWORD = "<at least 10 characters>"
 npm run db:create-admin -- cebu-city-lahug <username> "Display Name"
 ```
+
+To create a superadministrator instead, pass `--superadmin` in place of the barangay slug:
+
+```powershell
+npm run db:create-admin -- --superadmin <username> "Display Name"
+```
+
+Nothing in the app is hard-deleted. Accounts are archived (deactivated) and can be restored; drafts can be edited until they are submitted.
+
+The hosted auto-deploy only deploys code. When a change adds a file under `database/migrations`, run `npm run db:migrate` against the hosted database by hand after it deploys.
 
 Keep using `127.0.0.1` for the UI address. Do not open the UI through `localhost` or port `5000`: the API validates the exact browser Origin, and port `5000` is not the Vite UI. Vite forwards relative `/api` requests to the local API.
 

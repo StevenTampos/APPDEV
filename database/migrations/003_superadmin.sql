@@ -1,0 +1,1 @@
+ALTER TABLE users MODIFY barangay_id BIGINT UNSIGNED NULL;

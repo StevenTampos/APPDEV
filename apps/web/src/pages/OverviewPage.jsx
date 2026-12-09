@@ -36,7 +36,6 @@ export function OverviewPage() {
     load();
   }, [load]);
 
-  // Compute live disposition breakdown & settlement rate from your /overview counts
   const analytics = useMemo(() => {
     const blotters = Number(counts?.total_blotters || 0);
     const lupon = Number(counts?.pending_lupon || 0);
@@ -45,10 +44,10 @@ export function OverviewPage() {
     const unresolved = Number(counts?.unresolved || 0);
 
     const items = [
-      { key: 'settled_at_desk', label: 'Settled at Desk', value: settled, color: '#246a4d' },
-      { key: 'pending_lupon', label: 'Pending Lupon', value: lupon, color: '#d97706' },
-      { key: 'referred_to_pnp', label: 'Referred to PNP', value: pnp, color: '#4f46e5' },
-      { key: 'unresolved', label: 'Unresolved', value: unresolved, color: '#e11d48' },
+      { key: 'settled_at_desk', label: 'Settled at Desk', value: settled },
+      { key: 'pending_lupon', label: 'Pending Lupon', value: lupon },
+      { key: 'referred_to_pnp', label: 'Referred to PNP', value: pnp },
+      { key: 'unresolved', label: 'Unresolved', value: unresolved },
     ];
 
     const totalCategorized = items.reduce((sum, i) => sum + i.value, 0);
@@ -137,7 +136,6 @@ export function OverviewPage() {
         )}
       </section>
 
-      {/* Desk Analytics Section (powered directly by live /overview totals) */}
       {!loading && !error && (
         <section className="overview-section" aria-labelledby="analytics-heading">
           <div className="section-heading">
@@ -145,130 +143,47 @@ export function OverviewPage() {
               <h2 id="analytics-heading">Desk analytics</h2>
               <p>Case disposition breakdown and amicable settlement efficiency.</p>
             </div>
-            <span
-              style={{
-                fontSize: '0.78rem',
-                fontWeight: 600,
-                color: '#1e5b41',
-                background: '#e8f3ee',
-                padding: '0.28rem 0.65rem',
-                borderRadius: '999px',
-              }}
-            >
-              {analytics.settlementRate}% Desk Settlement Rate
-            </span>
+            <span className="analytics-rate">{analytics.settlementRate}% Desk Settlement Rate</span>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '1.5rem',
-              alignItems: 'center',
-              paddingTop: '0.5rem',
-            }}
-          >
-            {/* Interactive Donut Chart */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
-              <svg width="144" height="144" viewBox="0 0 132 132" style={{ transform: 'rotate(-90deg)' }}>
-                <circle
-                  cx="66"
-                  cy="66"
-                  r="50"
-                  fill="transparent"
-                  stroke="#e2e8f0"
-                  strokeWidth="14"
-                />
-                {analytics.segments.map((seg) => (
+          <div className="analytics-grid">
+            <div className="analytics-donut">
+              <svg width="144" height="144" viewBox="0 0 132 132" aria-hidden="true">
+                <circle className="analytics-track" cx="66" cy="66" r="50" />
+                {/* Zero-count statuses are skipped: a zero-length dash with round caps would still draw a dot. */}
+                {analytics.segments.filter((seg) => seg.value > 0).map((seg) => (
                   <circle
                     key={seg.key}
+                    className={`analytics-segment analytics-${seg.key} ${hoveredSegment?.key === seg.key ? 'is-hovered' : ''}`}
                     cx="66"
                     cy="66"
                     r={seg.radius}
-                    fill="transparent"
-                    stroke={seg.color}
-                    strokeWidth={hoveredSegment?.key === seg.key ? '17' : '14'}
                     strokeDasharray={seg.strokeDasharray}
                     strokeDashoffset={seg.strokeDashoffset}
-                    strokeLinecap="round"
-                    style={{ transition: 'stroke-width 0.15s ease', cursor: 'pointer' }}
                     onMouseEnter={() => setHoveredSegment(seg)}
                     onMouseLeave={() => setHoveredSegment(null)}
                   />
                 ))}
               </svg>
-              <div
-                style={{
-                  position: 'absolute',
-                  textAlign: 'center',
-                  pointerEvents: 'none',
-                  maxWidth: '86px',
-                }}
-              >
-                <strong style={{ display: 'block', fontSize: '1.35rem', lineHeight: 1.15 }}>
-                  {hoveredSegment ? hoveredSegment.value.toLocaleString() : analytics.blotters.toLocaleString()}
-                </strong>
-                <span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block', marginTop: '2px' }}>
-                  {hoveredSegment ? hoveredSegment.label : 'Total blotters'}
-                </span>
+              <div className="analytics-center">
+                <strong>{hoveredSegment ? hoveredSegment.value.toLocaleString() : analytics.blotters.toLocaleString()}</strong>
+                <span>{hoveredSegment ? hoveredSegment.label : 'Total blotters'}</span>
               </div>
             </div>
 
-            {/* Horizontal Distribution Bars */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <ul className="analytics-bars" aria-label="Cases by status">
               {analytics.segments.map((seg) => (
-                <div
-                  key={seg.key}
-                  onMouseEnter={() => setHoveredSegment(seg)}
-                  onMouseLeave={() => setHoveredSegment(null)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: '0.84rem',
-                      marginBottom: '0.3rem',
-                    }}
-                  >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 500 }}>
-                      <span
-                        style={{
-                          width: '9px',
-                          height: '9px',
-                          borderRadius: '999px',
-                          backgroundColor: seg.color,
-                        }}
-                      />
-                      {seg.label}
-                    </span>
-                    <span style={{ fontWeight: 600 }}>
-                      {seg.value.toLocaleString()}{' '}
-                      <span style={{ color: '#64748b', fontWeight: 400 }}>({seg.pct}%)</span>
-                    </span>
+                <li key={seg.key} onMouseEnter={() => setHoveredSegment(seg)} onMouseLeave={() => setHoveredSegment(null)}>
+                  <div className="analytics-bar-label">
+                    <span><span className={`analytics-dot analytics-${seg.key}`} aria-hidden="true" />{seg.label}</span>
+                    <span className="analytics-bar-value">{seg.value.toLocaleString()} <span>({seg.pct}%)</span></span>
                   </div>
-                  <div
-                    style={{
-                      height: '7px',
-                      width: '100%',
-                      backgroundColor: '#f1f5f9',
-                      borderRadius: '999px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        height: '100%',
-                        width: `${seg.pct}%`,
-                        backgroundColor: seg.color,
-                        borderRadius: '999px',
-                        transition: 'width 0.35s ease',
-                      }}
-                    />
+                  <div className="analytics-bar-track">
+                    <div className={`analytics-bar-fill analytics-${seg.key}`} style={{ width: `${seg.pct}%` }} />
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         </section>
       )}

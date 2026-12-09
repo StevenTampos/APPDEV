@@ -10,6 +10,11 @@ function ReportField({ id, label, required, error, hint, children }) {
   return <div className={`field ${error ? 'field-invalid' : ''}`}><label htmlFor={id}>{label}{required && <span className="required-marker"> required</span>}</label>{hint && <span className="field-hint" id={`${id}-hint`}>{hint}</span>}{children}{error && <span className="field-error" id={`${id}-error`} role="alert">{error}</span>}</div>;
 }
 
+// The public API does not expose barangay codes, so the badge uses the name's initials.
+function initials(name = '') {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0].toUpperCase()).join('') || 'BR';
+}
+
 export function PublicReportPage() {
   const { slug = '' } = useParams();
   const [barangay, setBarangay] = useState(null);
@@ -62,9 +67,9 @@ export function PublicReportPage() {
   if (ack) return <main className="public-page"><header className="public-header"><Link className="wordmark" to={`/report/${encodeURIComponent(slug)}`}><span className="wordmark-mark">eB</span><span>eBarangay<span className="wordmark-soft">Mo</span></span></Link></header><section className="public-success"><span className="success-icon"><Check size={23} /></span><p className="greeting">Submission received</p><h1>Your report is with the barangay</h1><p>Your acknowledgement reference is:</p><strong className="ack-reference">{ack.reference}</strong><p className="small-note">Submitted {formatManilaDateTime(ack.submitted_at)} · Pending staff review</p><div className="notice notice-neutral"><ShieldCheck size={18} /><p>Keep this reference for your records. It is an acknowledgement only; it does not provide case lookup, confirm an official blotter, or request emergency help.</p></div><button className="button button-secondary" onClick={() => { setAck(null); setValues(blankResidentReport()); }}>Submit another report</button></section></main>;
 
   return <main className="public-page"><header className="public-header"><Link className="wordmark" to={`/report/${encodeURIComponent(slug)}`}><span className="wordmark-mark">eB</span><span>eBarangay<span className="wordmark-soft">Mo</span></span></Link><span className="public-tag">Community reporting</span></header><div className="public-content">
-    <section className="public-intro"><p className="greeting">Barangay incident reporting</p><h1>Report an incident</h1><p>Send a report to the appropriate barangay for staff review.</p><div className="target-barangay">{loadingBarangay ? 'Loading barangay…' : barangayError ? 'Barangay unavailable' : <><span className="target-mark">{barangay?.code?.slice(0, 2) || 'BR'}</span><div><strong>{barangay?.name}</strong><span>{barangay?.city_name}</span>{barangay?.hall_address && <span>{barangay.hall_address}</span>}{barangay?.contact_number && <span>Contact {barangay.contact_number}</span>}</div></>}</div></section>
+    <section className="public-intro"><p className="greeting">Barangay incident reporting</p><h1>Report an incident</h1><p>Send a report to the appropriate barangay for staff review.</p><div className="target-barangay">{loadingBarangay ? 'Loading barangay…' : barangayError ? 'Barangay unavailable' : <><span className="target-mark">{initials(barangay?.name)}</span><div><strong>{barangay?.name}</strong><span>{barangay?.city_name}</span>{barangay?.hall_address && <span>{barangay.hall_address}</span>}{barangay?.contact_number && <span>Contact {barangay.contact_number}</span>}</div></>}</div></section>
     {barangayError && <div className="notice notice-error" role="alert">{barangayError}<button className="button button-quiet" onClick={retryBarangay}>Try again</button></div>}
-    <section className="public-form-card"><div className="public-card-heading"><div><h2>Incident details</h2><p>Required fields are marked. Share only what you know.</p></div></div>
+    {!barangayError && <><section className="public-form-card"><div className="public-card-heading"><div><h2>Incident details</h2><p>Required fields are marked. Share only what you know.</p></div></div>
       {error && <div className="notice notice-error" role="alert">{error}<span className="notice-detail">Your entries remain in this form. Review any marked fields or retry.</span></div>}
       <form onSubmit={submit} noValidate><div className="public-grid">
         <ReportField id="reporter_name" label="Your full name" required error={errors.reporter_name}><input id="reporter_name" name="reporter_name" autoComplete="name" maxLength={160} value={values.reporter_name} onChange={update} aria-invalid={Boolean(errors.reporter_name)} aria-describedby={errors.reporter_name ? 'reporter_name-error' : undefined} /></ReportField>
@@ -78,6 +83,6 @@ export function PublicReportPage() {
         <div className="honeypot" aria-hidden="true"><label htmlFor="website">Leave this field empty</label><input id="website" name="website" tabIndex="-1" autoComplete="off" value={values.website} onChange={update} /></div>
       </div><div className="privacy-note"><ShieldCheck size={17} /><p>Information is shared with authorized staff in this barangay for review. This form is <strong>not an emergency response channel</strong>. A submission is not automatic acceptance as an official blotter.</p></div><button className="button button-primary public-submit" type="submit" disabled={busy || loadingBarangay || Boolean(barangayError)}>{busy ? 'Sending report…' : 'Send report'}</button></form>
     </section>
-    <section className="qr-panel"><div><h2>Share this barangay form</h2><p>The QR code opens this barangay’s public reporting link. No case lookup is available.</p><a href={reportUrl} className="text-link">{reportUrl}</a></div><div className="qr-code" aria-label="QR code for this barangay report form"><QRCodeCanvas value={reportUrl} size={116} includeMargin /></div></section>
+    <section className="qr-panel"><div><h2>Share this barangay form</h2><p>The QR code opens this barangay’s public reporting link. No case lookup is available.</p><a href={reportUrl} className="text-link">{reportUrl}</a></div><div className="qr-code" aria-label="QR code for this barangay report form"><QRCodeCanvas value={reportUrl} size={116} includeMargin /></div></section></>}
   </div><footer className="public-footer">eBarangayMo · Reports are stored for authorized barangay staff review</footer></main>;
 }

@@ -19,7 +19,7 @@ async function findAccount(pool, id, tenantId) {
 }
 
 // Sessions store the user as JSON, so revoking access means deleting those rows; the caller's own session is kept when requested.
-async function deleteUserSessions(pool, userId, keepSessionId) {
+export async function deleteUserSessions(pool, userId, keepSessionId) {
   await pool.execute('DELETE FROM sessions WHERE JSON_EXTRACT(data, \'$.user.id\') = ? AND session_id <> ?', [userId, keepSessionId]);
 }
 

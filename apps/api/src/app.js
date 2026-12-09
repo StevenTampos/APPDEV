@@ -6,7 +6,7 @@ import { createDatabasePool } from './db.js';
 import { createSessionMiddleware, MySQLSessionStore } from './session-store.js';
 import { enforceCsrf, errorHandler, HttpError } from './http.js';
 import { apiRouter } from './routes.js';
-import { createIpRateLimiter } from './rate-limit.js';
+import { createFailureLimiter, createIpRateLimiter } from './rate-limit.js';
 
 export function createApp({ pool = createDatabasePool(), env = process.env, sessionStore } = {}) {
   const app = express();
@@ -47,8 +47,8 @@ export function createApp({ pool = createDatabasePool(), env = process.env, sess
     next();
   });
   app.use(enforceCsrf({ appOrigin }));
-  const loginLimiter = createIpRateLimiter({ limit: 10 });
-  const publicLimiter = createIpRateLimiter({ limit: 5 });
+  const loginLimiter = createFailureLimiter({ limit: 10 });
+  const publicLimiter = createIpRateLimiter({ limit: 30 });
   app.use('/api', apiRouter({ pool, appUrl, loginLimiter, publicLimiter }));
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'NOT_FOUND', 'The requested resource was not found.')));
 

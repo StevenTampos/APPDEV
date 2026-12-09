@@ -16,7 +16,8 @@ export function slugify(text) {
 const DEMO_ACCOUNTS = [
   ['demo_a', 'Demo Staff A', 'admin', 'cebu-city-lahug'],
   ['demo_b', 'Demo Staff B', 'admin', 'mandaue-city-subangdaku'],
-  ['demo_a_staff', 'Demo Desk Staff A', 'staff', 'cebu-city-lahug']
+  ['demo_a_staff', 'Demo Desk Staff A', 'staff', 'cebu-city-lahug'],
+  ['demo_super', 'Demo Superadmin', 'superadmin', null]
 ];
 
 const pool = mysql.createPool(databaseConfig());
@@ -45,8 +46,11 @@ try {
       }
     }
     for (const [username, displayName, role, barangaySlug] of DEMO_ACCOUNTS) {
-      const [[barangayRow]] = await connection.execute('SELECT id FROM barangays WHERE slug = ?', [barangaySlug]);
-      if (!barangayRow) throw new Error(`Barangay ${barangaySlug} was not seeded.`);
+      let barangayRow = { id: null };
+      if (barangaySlug) {
+        [[barangayRow]] = await connection.execute('SELECT id FROM barangays WHERE slug = ?', [barangaySlug]);
+        if (!barangayRow) throw new Error(`Barangay ${barangaySlug} was not seeded.`);
+      }
       await connection.execute(
         'INSERT INTO users (barangay_id, username, password_hash, display_name, role, is_active) VALUES (?, ?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE barangay_id = VALUES(barangay_id), password_hash = VALUES(password_hash), display_name = VALUES(display_name), role = VALUES(role), is_active = 1',
         [barangayRow.id, username, passwordHash, displayName, role]
@@ -56,7 +60,7 @@ try {
   } catch (error) { await connection.rollback(); throw error; }
   finally { connection.release(); }
   const cityCounts = CITIES.map((city) => `${city.name} ${city.barangays.length}`).join(', ');
-  process.stdout.write(`Seeded ${CITIES.length} cities and ${barangayTotal} barangays (${cityCounts}) and ${DEMO_ACCOUNTS.length} synthetic demo accounts. demo_a and demo_b are administrators of Lahug and Subangdaku; demo_a_staff is staff in Lahug. Existing Demo Barangay A/B rows were not removed.\n`);
+  process.stdout.write(`Seeded ${CITIES.length} cities and ${barangayTotal} barangays (${cityCounts}) and ${DEMO_ACCOUNTS.length} synthetic demo accounts. demo_a and demo_b are administrators of Lahug and Subangdaku; demo_a_staff is staff in Lahug; demo_super manages administrators of every barangay. Existing Demo Barangay A/B rows were not removed.\n`);
 } catch (error) {
   process.stderr.write(`Seed failed: ${error.message}\n`);
   process.exitCode = 1;

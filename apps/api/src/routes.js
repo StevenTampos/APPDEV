@@ -1,15 +1,16 @@
 import { Router } from 'express';
-import { asyncRoute, HttpError, notFoundError, requireAdmin, requireUser, sendData, validationError } from './http.js';
+import { asyncRoute, HttpError, notFoundError, requireAdmin, requireSuperadmin, requireTenant, requireUser, sendData, validationError } from './http.js';
 import { accountsRouter } from './routes/accounts.js';
 import { barangayRouter } from './routes/barangay.js';
+import { superadminRouter } from './routes/superadmin.js';
 import { parseTimestamp, routeId, unknownFields, validateIntake, validateListQuery } from './validation.js';
-import { changeBlotterStatus, createBlotter, getBlotter, getOverview, listBlotters, listEvents } from './services/blotters.js';
+import { changeBlotterStatus, createBlotter, editDraftBlotter, getBlotter, getOverview, listBlotters, listEvents } from './services/blotters.js';
 import {
   approveResidentReport, createPublicReport, getBarangayBySlug, getBarangayPublic,
   getResidentReport, listResidentReports, rejectResidentReport
 } from './services/resident-reports.js';
 import { CATEGORIES, CATEGORY_VALUES, STATUS_VALUES } from './constants.js';
-import { createIpRateLimiter } from './rate-limit.js';
+import { createFailureLimiter, createIpRateLimiter } from './rate-limit.js';
 import { authRouter } from './routes/auth.js';
 
 function validatePublicReport(body) {
@@ -45,12 +46,13 @@ function validatePublicReport(body) {
   return { ok: true, value };
 }
 
-export function apiRouter({ pool, appUrl, loginLimiter = createIpRateLimiter({ limit: 10 }), publicLimiter = createIpRateLimiter({ limit: 5 }) }) {
+export function apiRouter({ pool, appUrl, loginLimiter = createFailureLimiter({ limit: 10 }), publicLimiter = createIpRateLimiter({ limit: 30 }) }) {
   const router = Router();
   router.use('/auth', authRouter({ pool, appUrl, loginLimiter }));
-  router.use('/accounts', requireUser, requireAdmin, accountsRouter({ pool }));
-  router.use('/barangay', requireUser, barangayRouter({ pool, appUrl }));
-  router.use('/blotters', requireUser);
+  router.use('/superadmin', requireUser, requireSuperadmin, superadminRouter({ pool }));
+  router.use('/accounts', requireTenant, requireAdmin, accountsRouter({ pool }));
+  router.use('/barangay', requireTenant, barangayRouter({ pool, appUrl }));
+  router.use('/blotters', requireTenant);
   router.post('/blotters', asyncRoute(async (req, res) => {
     const checked = validateIntake(req.body);
     if (!checked.ok) throw validationError(checked.fields);
@@ -76,6 +78,18 @@ export function apiRouter({ pool, appUrl, loginLimiter = createIpRateLimiter({ l
     if (!blotter) throw notFoundError();
     sendData(res, blotter);
   }));
+  router.patch('/blotters/:id', asyncRoute(async (req, res) => {
+    const id = routeId(req.params.id);
+    if (!id) throw validationError({ id: 'Must be a positive integer' });
+    const fields = unknownFields(req.body, new Set(['intake', 'expected_version']));
+    if (!Object.hasOwn(req.body || {}, 'intake')) fields.intake = 'Required';
+    if (!Number.isSafeInteger(req.body?.expected_version) || req.body.expected_version < 1) fields.expected_version = 'Must be a positive integer';
+    if (Object.keys(fields).length) throw validationError(fields);
+    const checked = validateIntake(req.body.intake);
+    if (!checked.ok) throw validationError(checked.fields);
+    if (checked.value.status !== 'draft') throw validationError({ status: 'An edited draft stays a draft; submit it with a status change' });
+    sendData(res, await editDraftBlotter(pool, { id, tenantId: req.session.user.barangay_id, actorId: req.session.user.id, expectedVersion: req.body.expected_version, intake: checked.value }));
+  }));
   router.patch('/blotters/:id/status', asyncRoute(async (req, res) => {
     const id = routeId(req.params.id);
     if (!id) throw validationError({ id: 'Must be a positive integer' });
@@ -89,7 +103,7 @@ export function apiRouter({ pool, appUrl, loginLimiter = createIpRateLimiter({ l
     const updated = await changeBlotterStatus(pool, { id, tenantId: req.session.user.barangay_id, actorId: req.session.user.id, status: req.body.status, expectedVersion: req.body.expected_version, reason: req.body.reason });
     sendData(res, updated);
   }));
-  router.get('/overview', requireUser, asyncRoute(async (req, res) => sendData(res, await getOverview(pool, req.session.user.barangay_id))));
+  router.get('/overview', requireTenant, asyncRoute(async (req, res) => sendData(res, await getOverview(pool, req.session.user.barangay_id))));
 
   router.get('/public/barangays/:slug', asyncRoute(async (req, res) => {
     const barangay = await getBarangayPublic(pool, req.params.slug, appUrl);
@@ -108,7 +122,7 @@ export function apiRouter({ pool, appUrl, loginLimiter = createIpRateLimiter({ l
     sendData(res, { reference: report.reference, status: report.status, submitted_at: report.submitted_at }, 201);
   }));
 
-  router.use('/resident-reports', requireUser);
+  router.use('/resident-reports', requireTenant);
   router.get('/resident-reports', asyncRoute(async (req, res) => {
     const checked = validateListQuery(req.query, { reports: true });
     if (!checked.ok) throw validationError(checked.fields);

@@ -163,6 +163,51 @@ export async function changeBlotterStatus(pool, { id, tenantId, actorId, status,
   finally { connection.release(); }
 }
 
+const EDITABLE_FIELDS = [
+  'incident_type', 'incident_datetime', 'sitio', 'landmark', 'complainant_name', 'complainant_contact', 'complainant_sitio',
+  'complainant_resident_status', 'respondent_unknown', 'respondent_name', 'respondent_contact', 'respondent_sitio',
+  'respondent_resident_status', 'narrative'
+];
+
+function sameValue(left, right) {
+  // DB datetimes arrive as UTC strings without an offset (dateStrings: true); iso() reads them as UTC.
+  if (left instanceof Date || right instanceof Date) return new Date(iso(left)).getTime() === new Date(iso(right)).getTime();
+  if (typeof right === 'boolean') return Boolean(left) === right;
+  return (left ?? null) === (right ?? null);
+}
+
+// Only drafts can be edited; case number, tenant, creator and creation time never change, and the edit is logged.
+export async function editDraftBlotter(pool, { id, tenantId, actorId, expectedVersion, intake }) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const current = await fetchBlotter(connection, { id, barangayId: tenantId, forUpdate: true });
+    if (!current) throw notFoundError();
+    if (Number(current.version) !== expectedVersion) throw conflictError();
+    if (current.status !== 'draft') throw conflictError('Only drafts can be edited.');
+    const changed = EDITABLE_FIELDS.filter((field) => !sameValue(current[field], intake[field]));
+    if (!changed.length) {
+      await connection.commit();
+      return serializeBlotter(current);
+    }
+    const now = new Date();
+    const values = EDITABLE_FIELDS.map((field) => (field === 'respondent_unknown' ? (intake[field] ? 1 : 0) : intake[field]));
+    await connection.execute(
+      `UPDATE blotters SET ${EDITABLE_FIELDS.map((field) => `${field} = ?`).join(', ')}, updated_at = ?, version = version + 1
+       WHERE id = ? AND barangay_id = ? AND version = ?`,
+      [...values, now, id, tenantId, expectedVersion]
+    );
+    await connection.execute(
+      "INSERT INTO case_events (blotter_id, barangay_id, event_type, actor_id, from_status, to_status, reason, created_at) VALUES (?, ?, 'draft_edited', ?, 'draft', 'draft', ?, ?)",
+      [id, tenantId, actorId, `Changed: ${changed.map((field) => field.replaceAll('_', ' ')).join(', ')}`, now]
+    );
+    const updated = serializeBlotter(await fetchBlotter(connection, { id, barangayId: tenantId }));
+    await connection.commit();
+    return updated;
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+}
+
 export async function getOverview(pool, tenantId) {
   const [[blotterRows], [reportRows]] = await Promise.all([
     pool.execute(`SELECT COUNT(*) AS total_blotters,
