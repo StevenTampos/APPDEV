@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Check, ShieldCheck } from 'lucide-react';
 import { ApiError, api } from '../api/client.js';
 import { blankResidentReport, buildResidentReport, validateResidentReport } from '../features/reports/validation.js';
-import { CATEGORY_OPTIONS, formatManilaDateTime } from '../utils/intake.js';
+import { CATEGORY_OPTIONS, formatManilaDateTime, getSitioOptions } from '../utils/intake.js';
 import { QRCodeCanvas } from 'qrcode.react';
 
 function ReportField({ id, label, required, error, hint, children }) {
@@ -25,6 +25,9 @@ export function PublicReportPage() {
   const [error, setError] = useState('');
   const [ack, setAck] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  const sitioOptions = getSitioOptions(barangay || slug);
+
   useEffect(() => {
     let alive = true;
     api.publicGet(`/public/barangays/${encodeURIComponent(slug)}`).then((data) => { if (alive) setBarangay(data); }).catch((cause) => { if (alive) setBarangayError(cause.message); }).finally(() => { if (alive) setLoadingBarangay(false); });
@@ -76,7 +79,7 @@ export function PublicReportPage() {
         <ReportField id="reporter_contact" label="Contact number" hint="Optional" error={errors.reporter_contact}><input id="reporter_contact" name="reporter_contact" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={values.reporter_contact} onChange={update} aria-invalid={Boolean(errors.reporter_contact)} aria-describedby={errors.reporter_contact ? 'reporter_contact-error' : undefined} /></ReportField>
         <ReportField id="incident_type" label="Incident category" required error={errors.incident_type}><select id="incident_type" name="incident_type" value={values.incident_type} onChange={update} aria-invalid={Boolean(errors.incident_type)}><option value="">Select a category</option>{CATEGORY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></ReportField>
         <ReportField id="incident_datetime" label="Date and time" required hint="Philippine time (Asia/Manila)" error={errors.incident_datetime}><input id="incident_datetime" name="incident_datetime" type="datetime-local" value={values.incident_datetime} onChange={update} aria-invalid={Boolean(errors.incident_datetime)} /></ReportField>
-        <ReportField id="sitio" label="Incident sitio / purok" required error={errors.sitio}><input id="sitio" name="sitio" maxLength={120} value={values.sitio} onChange={update} aria-invalid={Boolean(errors.sitio)} /></ReportField>
+        <ReportField id="sitio" label="Incident sitio / purok" required error={errors.sitio}><select id="sitio" name="sitio" value={values.sitio} onChange={update} required aria-invalid={Boolean(errors.sitio)} aria-describedby={errors.sitio ? 'sitio-error' : undefined}><option value="">Select a sitio or purok</option>{sitioOptions.map((sitio) => <option key={sitio} value={sitio}>{sitio}</option>)}</select></ReportField>
         <ReportField id="landmark" label="Landmark or street address" hint="Optional" error={errors.landmark}><input id="landmark" name="landmark" maxLength={255} value={values.landmark} onChange={update} aria-invalid={Boolean(errors.landmark)} /></ReportField>
         <ReportField id="respondent_name" label="Respondent name" hint="Optional; leave blank if unknown" error={errors.respondent_name}><input id="respondent_name" name="respondent_name" maxLength={160} value={values.respondent_name} onChange={update} aria-invalid={Boolean(errors.respondent_name)} /></ReportField>
         <ReportField id="narrative" label="What happened?" required error={errors.narrative}><textarea id="narrative" name="narrative" rows="6" maxLength={5000} value={values.narrative} onChange={update} aria-invalid={Boolean(errors.narrative)} aria-describedby={errors.narrative ? 'narrative-error' : 'narrative-count'} /><span id="narrative-count" className="field-hint count-hint">{values.narrative.length.toLocaleString()} / 5,000 characters</span></ReportField>

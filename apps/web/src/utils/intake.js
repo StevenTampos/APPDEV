@@ -21,6 +21,74 @@ export const RESIDENCY_OPTIONS = [
   { value: 'unknown', label: 'Unknown' },
 ];
 
+export const SITIOS_BY_BARANGAY = {
+  subangdaku: [
+    'Aroma',
+    'Block 3',
+    'Block 5',
+    'Centro',
+    'Eusbio Compound',
+    'Lower Gothong',
+    'Lower Malibu A & B',
+    'Lower Matimco',
+    'Macasero Compound',
+    'Sitio Mahayag',
+    'Sitio Mahiga',
+    'Sitio Mahusay',
+    'Sitio Marna',
+    'Sitio Nawanao Block 1',
+    'Sitio Nawanao Block 4',
+    'Sitio Ngolok',
+    'Sitio Pinahagbung',
+    'Sitio Quineo Compound',
+    'San Vicente Village',
+    'Sitio Sapa-sapa I',
+    'Sitio Sapa-sapa II',
+    'Semense Compound',
+    'Simon Village A & B',
+    'Upper Gothong',
+    'Upper Malibu',
+    'Upper Matimco',
+    'Visayan A',
+    'Zanoria Compound',
+    'Cebu Province',
+    'Mactan Channel',
+  ],
+  lahug: [
+    'Sitio Nivel Hills',
+    'Sitio Bayanihan',
+    'Sitio BSP Camp',
+    'Sitio Immaculada',
+    'Sitio Lower Laguerta',
+    'Sitio Upper Laguerta',
+    'Sitio Maracas',
+    'Sitio N.G.A',
+    'Sitio Peace Valley',
+    'Sitio Ritio',
+    'Sitio Sudlon',
+    'Sitio Kamagong',
+    'Sitio La Guardia',
+    'Sitio Avocado',
+    'Sitio Salinas',
+    'Sitio Gorordo',
+    'Sitio Sunset Drive',
+  ],
+};
+
+export function getSitioOptions(barangayOrSlug) {
+  const raw =
+    typeof barangayOrSlug === 'string'
+      ? barangayOrSlug
+      : barangayOrSlug?.slug || barangayOrSlug?.name || '';
+  const key = raw.toLowerCase().trim();
+  if (key.includes('subangdak')) return SITIOS_BY_BARANGAY.subangdaku;
+  if (key.includes('lahug')) return SITIOS_BY_BARANGAY.lahug;
+  return [
+    ...SITIOS_BY_BARANGAY.subangdaku,
+    ...SITIOS_BY_BARANGAY.lahug,
+  ];
+}
+
 const text = (value) => typeof value === 'string' ? value : '';
 const optionalText = (value) => text(value).trim() ? text(value).trim() : null;
 const validContact = (value) => {
