@@ -462,3 +462,56 @@ test('failed logins lock only that username, and successful logins never count',
   assert.equal(statuses[10], 429);
   await signedIn(request.agent(app), credentials.a.username, credentials.a.password);
 });
+
+test('Lupon members are managed by admins and assigned to Pending Lupon cases only', async (t) => {
+  const { app } = await openIsolatedApp(t);
+  const admin = request.agent(app);
+  const adminCsrf = await signedIn(admin, credentials.a.username, credentials.a.password);
+  const staff = request.agent(app);
+  const staffCsrf = await signedIn(staff, 'demo_a_staff', credentials.a.password);
+  const other = request.agent(app);
+  const otherCsrf = await signedIn(other, credentials.b.username, credentials.b.password);
+  const send = (agent, csrf, method, path, body) => agent[method](`/api${path}`).set('Origin', origin).set('X-CSRF-Token', csrf).send(body);
+
+  assert.equal((await send(staff, staffCsrf, 'post', '/lupon-members', { name: 'Kgd. Staff', schedule: 'Mon' })).status, 403);
+  assert.equal((await send(admin, adminCsrf, 'post', '/lupon-members', { name: ' ', schedule: 'Mon' })).status, 422);
+  const member = await send(admin, adminCsrf, 'post', '/lupon-members', { name: ' Kgd. Synthetic ', schedule: 'Mon/Wed, 8–12' });
+  assert.equal(member.status, 201, JSON.stringify(member.body));
+  assert.equal(member.body.data.name, 'Kgd. Synthetic');
+  const memberId = member.body.data.id;
+  assert.equal((await staff.get('/api/lupon-members')).body.data.some((row) => row.id === memberId), true);
+  assert.equal((await other.get('/api/lupon-members')).body.data.some((row) => row.id === memberId), false);
+  assert.equal((await send(other, otherCsrf, 'patch', `/lupon-members/${memberId}`, { name: 'Cross Tenant' })).status, 404);
+
+  const created = (await send(staff, staffCsrf, 'post', '/blotters', base)).body.data;
+  assert.equal(created.lupon_member, null);
+  const path = `/blotters/${created.id}/lupon-member`;
+  const assigned = await send(staff, staffCsrf, 'patch', path, { lupon_member_id: memberId, expected_version: 1 });
+  assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
+  assert.deepEqual(assigned.body.data.lupon_member, { id: memberId, name: 'Kgd. Synthetic', schedule: 'Mon/Wed, 8–12', is_active: true });
+  assert.equal(assigned.body.data.version, 2);
+  const history = (await staff.get(`/api/blotters/${created.id}/events`)).body.data;
+  assert.equal(history.at(-1).event_type, 'lupon_assigned');
+  assert.match(history.at(-1).reason, /Kgd\. Synthetic/);
+
+  assert.equal((await send(staff, staffCsrf, 'patch', path, { lupon_member_id: null, expected_version: 1 })).status, 409, 'stale version');
+  assert.equal((await send(staff, staffCsrf, 'patch', path, { lupon_member_id: 'x', expected_version: 2 })).status, 422);
+  const unchanged = await send(staff, staffCsrf, 'patch', path, { lupon_member_id: memberId, expected_version: 2 });
+  assert.equal(unchanged.body.data.version, 2, 're-assigning the same member changes nothing');
+
+  const foreign = (await send(other, otherCsrf, 'post', '/lupon-members', { name: 'Kgd. Other Barangay', schedule: 'Fri' })).body.data;
+  assert.equal((await send(staff, staffCsrf, 'patch', path, { lupon_member_id: foreign.id, expected_version: 2 })).status, 422, 'another barangay\'s member');
+  assert.equal((await send(other, otherCsrf, 'patch', path, { lupon_member_id: foreign.id, expected_version: 2 })).status, 404, 'another barangay\'s case');
+
+  const cleared = await send(staff, staffCsrf, 'patch', path, { lupon_member_id: null, expected_version: 2 });
+  assert.equal(cleared.body.data.lupon_member, null);
+  const archived = await send(admin, adminCsrf, 'patch', `/lupon-members/${memberId}`, { is_active: false });
+  assert.equal(archived.body.data.is_active, false);
+  assert.equal((await send(staff, staffCsrf, 'patch', path, { lupon_member_id: memberId, expected_version: 3 })).status, 422, 'archived member');
+  await send(admin, adminCsrf, 'patch', `/lupon-members/${memberId}`, { is_active: true });
+
+  await send(staff, staffCsrf, 'patch', path, { lupon_member_id: memberId, expected_version: 3 });
+  const settled = await send(staff, staffCsrf, 'patch', `/blotters/${created.id}/status`, { status: 'settled_at_desk', expected_version: 4 });
+  assert.equal(settled.body.data.lupon_member.id, memberId, 'the assignment stays on the record');
+  assert.equal((await send(staff, staffCsrf, 'patch', path, { lupon_member_id: null, expected_version: 5 })).status, 409, 'not Pending Lupon anymore');
+});

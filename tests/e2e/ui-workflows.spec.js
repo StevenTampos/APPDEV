@@ -20,7 +20,7 @@ test('staff creates a persisted official record through the intake screen', asyn
   await page.goto('/blotters/new');
   await page.locator('#incident_type').selectOption('noise_disturbance');
   await page.locator('#incident_datetime').fill(manilaWallTime());
-  await page.locator('#sitio').fill('Synthetic Purok');
+  await page.locator('#sitio').selectOption('Sitio Sudlon');
   await page.locator('#complainant_name').fill(name);
   await page.locator('#narrative').fill('Synthetic browser acceptance record; no genuine resident details.');
   await page.getByRole('button', { name: /^save record$/i }).click();
@@ -39,7 +39,7 @@ test('resident submits through a phone-width form and receives a genuine receipt
   await page.locator('#reporter_name').fill(`Synthetic Browser Resident ${Date.now()}`);
   await page.locator('#incident_type').selectOption('property_dispute');
   await page.locator('#incident_datetime').fill(manilaWallTime());
-  await page.locator('#sitio').fill('Synthetic Purok');
+  await page.locator('#sitio').selectOption('Sitio Sudlon');
   await page.locator('#narrative').fill('Synthetic public-report browser acceptance test only.');
   await page.getByRole('button', { name: /submit report|send report/i }).click();
   await expect(page.getByText(/RPT-[A-Za-z0-9-]+/).first()).toBeVisible();

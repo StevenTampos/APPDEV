@@ -57,11 +57,11 @@ function SitioSelectField({ id, label, value, onChange, options, required, hint,
 }
 export function BlotterFormPage() {
   const { id: editId } = useParams();
+  const [draft, setDraft] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [values, setValues] = useState(blankIntake);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
-  const [loadError, setLoadError] = useState('');
-  const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(null);
   const navigate = useNavigate();
@@ -79,7 +79,6 @@ export function BlotterFormPage() {
     }).catch((cause) => { if (alive) setLoadError(cause.message); });
     return () => { alive = false; };
   }, [editId]);
-
   const set = (name) => (event) => {
     const value = name === 'respondent_unknown' ? event.target.value === 'no' : event.target.value;
     if (name === 'respondent_unknown' && value) {
@@ -93,7 +92,7 @@ export function BlotterFormPage() {
   };
   const submit = async (event, asDraft = false) => {
     event.preventDefault();
-    const next = { ...values, status: asDraft ? 'draft' : values.status };
+    const next = { ...values, status: asDraft || editId ? 'draft' : values.status };
     const validation = validateIntake(next);
     setErrors(validation);
     setServerError('');
@@ -104,9 +103,12 @@ export function BlotterFormPage() {
     if (busy) return;
     setBusy(true);
     try {
-      const created = editId
-        ? await api.patch(`/blotters/${encodeURIComponent(editId)}`, buildIntake(next))
-        : await api.post('/blotters', buildIntake(next));
+      if (editId) {
+        await api.patch(`/blotters/${encodeURIComponent(editId)}`, { intake: buildIntake(next), expected_version: draft.version });
+        navigate(`/blotters/${encodeURIComponent(editId)}`, { replace: true });
+        return;
+      }
+      const created = await api.post('/blotters', buildIntake(next));
       if (!created?.case_id || !created?.id) throw new ApiError({ status: 502, code: 'INVALID_RESPONSE', message: 'The service did not return the saved case details. Refresh the records before retrying.' });
       setSaved(created);
     } catch (cause) {
@@ -115,12 +117,14 @@ export function BlotterFormPage() {
       if (cause.fields && Object.keys(cause.fields).length) document.getElementById(Object.keys(cause.fields)[0])?.focus();
     } finally { setBusy(false); }
   };
-  if (loadError) return <div className="page-wrap narrow-wrap"><Link className="back-link" to="/blotters"><ArrowLeft size={15} /> Blotter Records</Link><div className="notice notice-error" role="alert">{loadError}</div></div>;
-  if (saved) return <div className="page-wrap narrow-wrap"><Link className="back-link" to="/blotters"><ArrowLeft size={15} /> Blotter Records</Link><section className="success-panel" aria-labelledby="saved-title"><span className="success-icon"><Check size={23} /></span><p className="greeting">Saved to the case register</p><h1 id="saved-title">{saved.case_id}</h1><p>This number was issued by the barangay record service. The record is saved as <strong>{saved.status === 'draft' ? 'Draft' : 'an official blotter'}</strong>.</p><dl className="saved-meta"><div><dt>Complainant</dt><dd>{saved.complainant_name}</dd></div><div><dt>Incident location</dt><dd>{saved.sitio}</dd></div></dl><div className="success-actions"><button className="button button-primary" onClick={() => navigate(`/blotters/${saved.id}`, { replace: true })}>View record</button><Link className="button button-secondary" to="/blotters/new" onClick={() => { setSaved(null); setDraft(null); setValues(blankIntake()); }}>Record another</Link></div></section></div>;
+  if (saved) return <div className="page-wrap narrow-wrap"><Link className="back-link" to="/blotters"><ArrowLeft size={15} /> Blotter Records</Link><section className="success-panel" aria-labelledby="saved-title"><span className="success-icon"><Check size={23} /></span><p className="greeting">Saved to the case register</p><h1 id="saved-title">{saved.case_id}</h1><p>This number was issued by the barangay record service. The record is saved as <strong>{saved.status === 'draft' ? 'Draft' : 'an official blotter'}</strong>.{saved.status === 'pending_lupon' && ' Open the record to choose the Lupon member the parties should meet.'}</p><dl className="saved-meta"><div><dt>Complainant</dt><dd>{saved.complainant_name}</dd></div><div><dt>Incident location</dt><dd>{saved.sitio}</dd></div></dl><div className="success-actions"><button className="button button-primary" onClick={() => navigate(`/blotters/${saved.id}`, { replace: true })}>View record</button><Link className="button button-secondary" to="/blotters/new" onClick={() => { setSaved(null); setValues(blankIntake()); }}>Record another</Link></div></section></div>;
+  if (editId && loadError) return <div className="page-wrap"><Link className="back-link" to={`/blotters/${encodeURIComponent(editId)}`}><ArrowLeft size={15} /> Back to record</Link><div className="notice notice-error" role="alert">{loadError}</div></div>;
+  if (editId && !draft) return <div className="page-wrap"><div className="table-loading" role="status">Loading draft…</div></div>;
   const respondentKnown = !values.respondent_unknown;
+  const backTo = editId ? `/blotters/${encodeURIComponent(editId)}` : '/blotters';
   return <div className="page-wrap form-wrap">
-    <Link className="back-link" to={editId ? `/blotters/${encodeURIComponent(editId)}` : '/blotters'}><ArrowLeft size={15} /> {editId ? 'Back to draft' : 'Blotter Records'}</Link>
-    <header className="page-heading form-heading"><div><p className="greeting">{draft ? `Editing draft ${draft.case_id}` : 'New case entry'}</p><h1>{draft ? 'Complete draft record' : 'Record an incident'}</h1><p>All required details are needed, including when saving a draft.</p></div></header>
+    <Link className="back-link" to={backTo}><ArrowLeft size={15} /> {editId ? 'Back to record' : 'Blotter Records'}</Link>
+    <header className="page-heading form-heading"><div><p className="greeting">{editId ? draft.case_id : 'New case entry'}</p><h1>{editId ? 'Edit draft' : 'Record an incident'}</h1><p>{editId ? 'Changes are saved to the draft and listed in its record history.' : 'All required details are needed, including when saving a draft.'}</p></div></header>
     {serverError && <div className="notice notice-error" role="alert">{serverError}<span className="notice-detail">Your entries remain in this form. Review the marked fields or retry.</span></div>}
     <form className="intake-form" onSubmit={(event) => submit(event, false)} noValidate>
       <section className="form-section"><div className="form-section-heading"><span className="section-glyph">A</span><div><h2>Incident</h2><p>When and where it happened</p></div></div>
@@ -141,9 +145,9 @@ export function BlotterFormPage() {
       </section>
       <section className="form-section"><div className="form-section-heading"><span className="section-glyph">D</span><div><h2>What happened</h2><p>Write a factual summary in plain language</p></div></div>
         <Field id="narrative" label="Incident narrative and initial actions" required error={errors.narrative}><textarea id="narrative" rows="6" maxLength={5000} value={values.narrative} onChange={set('narrative')} aria-invalid={Boolean(errors.narrative)} aria-describedby={errors.narrative ? 'narrative-error' : 'narrative-count'} required /><span id="narrative-count" className="field-hint count-hint">{values.narrative.length.toLocaleString()} / 5,000 characters</span></Field>
-        <div className="form-grid status-row"><Field id="status" label="Initial status" required error={errors.status}><select id="status" value={values.status} onChange={set('status')} aria-invalid={Boolean(errors.status)}>{INITIAL_STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field><p className="form-aside">A Draft is a complete saved entry. You can submit it later without changing its assigned number.</p></div>
+        {!editId && <div className="form-grid status-row"><Field id="status" label="Initial status" required error={errors.status}><select id="status" value={values.status} onChange={set('status')} aria-invalid={Boolean(errors.status)}>{INITIAL_STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field><p className="form-aside">A Draft is a complete saved entry. You can edit and submit it later without changing its assigned number.</p></div>}
       </section>
-      <div className="form-actions"><Link className="button button-quiet" to={editId ? `/blotters/${encodeURIComponent(editId)}` : '/blotters'}><ArrowLeft size={15} /> Cancel</Link><button className="button button-secondary" type="button" disabled={busy} onClick={(event) => submit(event, true)}>{busy ? 'Saving…' : 'Save as draft'}</button><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save record'} <ArrowRight size={16} /></button></div>
+      <div className="form-actions"><Link className="button button-quiet" to={backTo}><ArrowLeft size={15} /> Cancel</Link>{editId ? <button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save draft changes'}</button> : <><button className="button button-secondary" type="button" disabled={busy} onClick={(event) => submit(event, true)}>{busy ? 'Saving…' : 'Save as draft'}</button><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save record'} <ArrowRight size={16} /></button></>}</div>
       <p className="form-privacy-note">The case number, barangay, creator, and creation time are assigned by the record service and cannot be edited here.</p>
     </form>
   </div>;

@@ -7,6 +7,7 @@ import { BlotterFormPage } from './features/blotters/BlotterFormPage.jsx';
 import { AccountsPage } from './features/accounts/AccountsPage.jsx';
 import { BarangayPage } from './features/barangay/BarangayPage.jsx';
 import { BlottersPage } from './features/blotters/BlottersPage.jsx';
+import { LuponMembersPage } from './features/lupon/LuponMembersPage.jsx';
 import { ResidentReportDetailPage } from './features/reports/ResidentReportDetailPage.jsx';
 import { ResidentReportsPage } from './features/reports/ResidentReportsPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="blotters/:id/edit" element={<BlotterFormPage />} />
         <Route path="resident-reports" element={<ResidentReportsPage />} />
         <Route path="resident-reports/:id" element={<ResidentReportDetailPage />} />
+        <Route path="lupon-members" element={<LuponMembersPage />} />
         <Route path="barangay" element={<BarangayPage />} />
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="superadmin" element={<SuperadminPage />} />
