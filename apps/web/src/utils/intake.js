@@ -21,6 +21,8 @@ export const RESIDENCY_OPTIONS = [
   { value: 'unknown', label: 'Unknown' },
 ];
 
+export const OTHER_SITIO_VALUE = '__other__';
+
 export const SITIOS_BY_BARANGAY = {
   subangdaku: [
     'Aroma',
@@ -180,16 +182,22 @@ export function blankIntake() {
   return { incident_type: '', incident_datetime: '', sitio: '', landmark: '', complainant_name: '', complainant_contact: '', complainant_sitio: '', complainant_resident_status: 'unknown', respondent_unknown: true, respondent_name: '', respondent_contact: '', respondent_sitio: '', respondent_resident_status: 'unknown', narrative: '', status: 'pending_lupon' };
 }
 
-// Prefills the intake form from a saved record, for editing a draft.
 export function intakeFromRecord(record) {
   return {
-    ...blankIntake(),
-    incident_type: record.incident_type, incident_datetime: fromManilaTimestamp(record.incident_datetime),
-    sitio: record.sitio || '', landmark: record.landmark || '', complainant_name: record.complainant_name || '',
-    complainant_contact: record.complainant_contact || '', complainant_sitio: record.complainant_sitio || '',
-    complainant_resident_status: record.complainant_resident_status, respondent_unknown: Boolean(record.respondent_unknown),
-    respondent_name: record.respondent_name || '', respondent_contact: record.respondent_contact || '',
-    respondent_sitio: record.respondent_sitio || '', respondent_resident_status: record.respondent_resident_status,
-    narrative: record.narrative || '', status: 'draft'
+    incident_type: record.incident_type || '',
+    incident_datetime: fromManilaTimestamp(record.incident_datetime),
+    sitio: record.sitio || '',
+    landmark: record.landmark || '',
+    complainant_name: record.complainant_name || '',
+    complainant_contact: record.complainant_contact || '',
+    complainant_sitio: record.complainant_sitio || '',
+    complainant_resident_status: record.complainant_resident_status || 'unknown',
+    respondent_unknown: Boolean(record.respondent_unknown),
+    respondent_name: record.respondent_name || '',
+    respondent_contact: record.respondent_contact || '',
+    respondent_sitio: record.respondent_sitio || '',
+    respondent_resident_status: record.respondent_unknown ? 'unknown' : (record.respondent_resident_status || 'unknown'),
+    narrative: record.narrative || '',
+    status: record.status && record.status !== 'draft' ? record.status : 'pending_lupon',
   };
 }
