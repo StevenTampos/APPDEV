@@ -2,9 +2,10 @@ import { Router } from 'express';
 import { asyncRoute, HttpError, notFoundError, requireAdmin, requireSuperadmin, requireTenant, requireUser, sendData, validationError } from './http.js';
 import { accountsRouter } from './routes/accounts.js';
 import { barangayRouter } from './routes/barangay.js';
+import { luponMembersRouter } from './routes/lupon-members.js';
 import { superadminRouter } from './routes/superadmin.js';
 import { parseTimestamp, routeId, unknownFields, validateIntake, validateListQuery } from './validation.js';
-import { changeBlotterStatus, createBlotter, editDraftBlotter, getBlotter, getOverview, listBlotters, listEvents } from './services/blotters.js';
+import { assignLuponMember, changeBlotterStatus, createBlotter, editDraftBlotter, getBlotter, getOverview, listBlotters, listEvents } from './services/blotters.js';
 import {
   approveResidentReport, createPublicReport, getBarangayBySlug, getBarangayPublic,
   getResidentReport, listResidentReports, rejectResidentReport
@@ -52,6 +53,7 @@ export function apiRouter({ pool, appUrl, loginLimiter = createFailureLimiter({ 
   router.use('/superadmin', requireUser, requireSuperadmin, superadminRouter({ pool }));
   router.use('/accounts', requireTenant, requireAdmin, accountsRouter({ pool }));
   router.use('/barangay', requireTenant, barangayRouter({ pool, appUrl }));
+  router.use('/lupon-members', requireTenant, luponMembersRouter({ pool }));
   router.use('/blotters', requireTenant);
   router.post('/blotters', asyncRoute(async (req, res) => {
     const checked = validateIntake(req.body);
@@ -89,6 +91,16 @@ export function apiRouter({ pool, appUrl, loginLimiter = createFailureLimiter({ 
     if (!checked.ok) throw validationError(checked.fields);
     if (checked.value.status !== 'draft') throw validationError({ status: 'An edited draft stays a draft; submit it with a status change' });
     sendData(res, await editDraftBlotter(pool, { id, tenantId: req.session.user.barangay_id, actorId: req.session.user.id, expectedVersion: req.body.expected_version, intake: checked.value }));
+  }));
+  router.patch('/blotters/:id/lupon-member', asyncRoute(async (req, res) => {
+    const id = routeId(req.params.id);
+    if (!id) throw validationError({ id: 'Must be a positive integer' });
+    const fields = unknownFields(req.body, new Set(['lupon_member_id', 'expected_version']));
+    const luponMemberId = req.body?.lupon_member_id;
+    if (luponMemberId !== null && (!Number.isSafeInteger(luponMemberId) || luponMemberId < 1)) fields.lupon_member_id = 'Choose a Lupon member';
+    if (!Number.isSafeInteger(req.body?.expected_version) || req.body.expected_version < 1) fields.expected_version = 'Must be a positive integer';
+    if (Object.keys(fields).length) throw validationError(fields);
+    sendData(res, await assignLuponMember(pool, { id, tenantId: req.session.user.barangay_id, actorId: req.session.user.id, expectedVersion: req.body.expected_version, luponMemberId }));
   }));
   router.patch('/blotters/:id/status', asyncRoute(async (req, res) => {
     const id = routeId(req.params.id);

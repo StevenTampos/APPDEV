@@ -205,6 +205,25 @@ export function validateAdminUpdate(body) {
   return validateAccountUpdate(body);
 }
 
+export function validateLuponMember(body, { partial = false } = {}) {
+  const fields = unknownFields(body, new Set(['name', 'schedule', ...(partial ? ['is_active'] : [])]));
+  if (fields.body) return { ok: false, fields };
+  const value = {};
+  for (const name of ['name', 'schedule']) {
+    if (partial && !Object.hasOwn(body, name)) continue;
+    const text = typeof body[name] === 'string' ? body[name].trim() : '';
+    if (text.length < 1 || text.length > 160) fields[name] = 'Must contain 1–160 characters';
+    else value[name] = text;
+  }
+  if (partial && Object.hasOwn(body, 'is_active')) {
+    if (typeof body.is_active !== 'boolean') fields.is_active = 'Must be true or false';
+    else value.is_active = body.is_active;
+  }
+  if (!Object.keys(value).length && !Object.keys(fields).length) fields.body = 'Provide at least one field to update';
+  if (Object.keys(fields).length) return { ok: false, fields };
+  return { ok: true, value };
+}
+
 export function validatePasswordReset(body) {
   const fields = unknownFields(body, new Set(['password']));
   if (fields.body) return { ok: false, fields };

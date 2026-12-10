@@ -1,11 +1,13 @@
 import { escapeLike } from '../validation.js';
-import { conflictError, notFoundError } from '../http.js';
+import { conflictError, notFoundError, validationError } from '../http.js';
 
 const BLOTTER_FIELDS = `b.id, b.case_id, b.barangay_id, b.city_id, b.created_by, creator.display_name AS creator_name,
   b.incident_type, b.incident_datetime, b.sitio, b.landmark, b.complainant_name, b.complainant_contact,
   b.complainant_sitio, b.complainant_resident_status, b.respondent_unknown, b.respondent_name,
   b.respondent_contact, b.respondent_sitio, b.respondent_resident_status, b.narrative, b.status, b.source,
-  b.resident_report_id, b.created_at, b.submitted_at, b.updated_at, b.version`;
+  b.resident_report_id, b.created_at, b.submitted_at, b.updated_at, b.version,
+  b.lupon_member_id, lupon.name AS lupon_name, lupon.schedule AS lupon_schedule, lupon.is_active AS lupon_is_active`;
+const BLOTTER_FROM = 'FROM blotters b JOIN users creator ON creator.id = b.created_by LEFT JOIN lupon_members lupon ON lupon.id = b.lupon_member_id';
 
 function iso(value) {
   if (value === null || value === undefined) return null;
@@ -26,13 +28,14 @@ export function serializeBlotter(row) {
     respondent_contact: row.respondent_contact, respondent_sitio: row.respondent_sitio,
     respondent_resident_status: row.respondent_resident_status, narrative: row.narrative, status: row.status,
     source: row.source, resident_report_id: row.resident_report_id === null ? null : Number(row.resident_report_id),
-    created_at: iso(row.created_at), submitted_at: iso(row.submitted_at), updated_at: iso(row.updated_at), version: Number(row.version)
+    created_at: iso(row.created_at), submitted_at: iso(row.submitted_at), updated_at: iso(row.updated_at), version: Number(row.version),
+    lupon_member: row.lupon_member_id === null ? null : { id: Number(row.lupon_member_id), name: row.lupon_name, schedule: row.lupon_schedule, is_active: Boolean(row.lupon_is_active) }
   };
 }
 
 export async function fetchBlotter(connection, { id, barangayId, forUpdate = false }) {
   const [rows] = await connection.execute(
-    `SELECT ${BLOTTER_FIELDS} FROM blotters b JOIN users creator ON creator.id = b.created_by WHERE b.id = ? AND b.barangay_id = ?${forUpdate ? ' FOR UPDATE' : ''}`,
+    `SELECT ${BLOTTER_FIELDS} ${BLOTTER_FROM} WHERE b.id = ? AND b.barangay_id = ?${forUpdate ? ' FOR UPDATE' : ''}`,
     [id, barangayId]
   );
   return rows[0] || null;
@@ -92,7 +95,7 @@ export async function createBlotter(pool, args) {
 }
 
 export async function getBlotter(pool, id, barangayId) {
-  const [rows] = await pool.execute(`SELECT ${BLOTTER_FIELDS} FROM blotters b JOIN users creator ON creator.id = b.created_by WHERE b.id = ? AND b.barangay_id = ?`, [id, barangayId]);
+  const [rows] = await pool.execute(`SELECT ${BLOTTER_FIELDS} ${BLOTTER_FROM} WHERE b.id = ? AND b.barangay_id = ?`, [id, barangayId]);
   return rows[0] ? serializeBlotter(rows[0]) : null;
 }
 
@@ -120,7 +123,7 @@ export async function listBlotters(pool, tenantId, query, pagination) {
   const predicate = where.join(' AND ');
   const [[countRows], [rows]] = await Promise.all([
     pool.execute(`SELECT COUNT(*) AS total FROM blotters b WHERE ${predicate}`, params),
-    pool.execute(`SELECT ${BLOTTER_FIELDS} FROM blotters b JOIN users creator ON creator.id = b.created_by WHERE ${predicate} ORDER BY ${query.status === 'draft' ? 'b.created_at DESC' : 'b.submitted_at DESC'}, b.id DESC LIMIT ? OFFSET ?`, [...params, pagination.pageSize, (pagination.page - 1) * pagination.pageSize])
+    pool.execute(`SELECT ${BLOTTER_FIELDS} ${BLOTTER_FROM} WHERE ${predicate} ORDER BY ${query.status === 'draft' ? 'b.created_at DESC' : 'b.submitted_at DESC'}, b.id DESC LIMIT ? OFFSET ?`, [...params, pagination.pageSize, (pagination.page - 1) * pagination.pageSize])
   ]);
   const total = Number(countRows[0].total);
   return { data: rows.map(serializeBlotter), meta: { page: pagination.page, page_size: pagination.pageSize, total, total_pages: Math.ceil(total / pagination.pageSize) } };
@@ -156,6 +159,35 @@ export async function changeBlotterStatus(pool, { id, tenantId, actorId, status,
     const submitted = current.status === 'draft' ? now : current.submitted_at;
     await connection.execute('UPDATE blotters SET status = ?, submitted_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND barangay_id = ? AND version = ?', [status, submitted, now, id, tenantId, expectedVersion]);
     await connection.execute('INSERT INTO case_events (blotter_id, barangay_id, event_type, actor_id, from_status, to_status, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [id, tenantId, 'status_changed', actorId, current.status, status, reopens ? reason.trim() : (reason?.trim() || null), now]);
+    const updated = serializeBlotter(await fetchBlotter(connection, { id, barangayId: tenantId }));
+    await connection.commit();
+    return updated;
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+}
+
+// Sets (or clears, with null) the Lupon member the parties should meet while a case is Pending Lupon.
+export async function assignLuponMember(pool, { id, tenantId, actorId, expectedVersion, luponMemberId }) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const current = await fetchBlotter(connection, { id, barangayId: tenantId, forUpdate: true });
+    if (!current) throw notFoundError();
+    if (Number(current.version) !== expectedVersion) throw conflictError();
+    if (current.status !== 'pending_lupon') throw conflictError('Only Pending Lupon cases can be assigned a Lupon member.');
+    if (luponMemberId === (current.lupon_member_id === null ? null : Number(current.lupon_member_id))) {
+      await connection.commit();
+      return serializeBlotter(current);
+    }
+    let detail = 'No Lupon member assigned';
+    if (luponMemberId !== null) {
+      const [[member]] = await connection.execute('SELECT name, schedule FROM lupon_members WHERE id = ? AND barangay_id = ? AND is_active = 1', [luponMemberId, tenantId]);
+      if (!member) throw validationError({ lupon_member_id: 'Choose an active Lupon member' });
+      detail = `Meet ${member.name} · ${member.schedule}`;
+    }
+    const now = new Date();
+    await connection.execute('UPDATE blotters SET lupon_member_id = ?, updated_at = ?, version = version + 1 WHERE id = ? AND barangay_id = ? AND version = ?', [luponMemberId, now, id, tenantId, expectedVersion]);
+    await connection.execute("INSERT INTO case_events (blotter_id, barangay_id, event_type, actor_id, from_status, to_status, reason, created_at) VALUES (?, ?, 'lupon_assigned', ?, NULL, NULL, ?, ?)", [id, tenantId, actorId, detail, now]);
     const updated = serializeBlotter(await fetchBlotter(connection, { id, barangayId: tenantId }));
     await connection.commit();
     return updated;

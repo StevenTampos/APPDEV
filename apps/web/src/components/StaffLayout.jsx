@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { Activity, ClipboardList, FilePlus2, Landmark, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
+import { Activity, ClipboardList, FilePlus2, Landmark, LogOut, Menu, Scale, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 
 const links = [
@@ -15,7 +15,7 @@ export function StaffLayout() {
   const roleLabel = isSuperadmin ? 'Superadministrator' : isAdmin ? 'Administrator' : 'Desk staff';
   const visibleLinks = isSuperadmin
     ? [{ to: '/superadmin', label: 'Administrators', icon: ShieldCheck }]
-    : [...links, { to: '/barangay', label: 'Barangay', icon: Landmark }, ...(isAdmin ? [{ to: '/accounts', label: 'Accounts', icon: Users }] : [])];
+    : [...links, { to: '/lupon-members', label: 'Lupon Members', icon: Scale }, { to: '/barangay', label: 'Barangay', icon: Landmark }, ...(isAdmin ? [{ to: '/accounts', label: 'Accounts', icon: Users }] : [])];
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const handleSignOut = async () => {

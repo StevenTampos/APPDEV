@@ -6,6 +6,8 @@ import { BlotterDetailPage } from '../src/features/blotters/BlotterDetailPage.js
 import { BlotterFormPage } from '../src/features/blotters/BlotterFormPage.jsx';
 import { ResidentReportDetailPage } from '../src/features/reports/ResidentReportDetailPage.jsx';
 
+vi.mock('../src/auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { barangay: { slug: 'cebu-city-lahug' } } }) }));
+
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const pendingReport = {
@@ -29,13 +31,13 @@ describe('blotter intake respondent fields', () => {
     render(<MemoryRouter initialEntries={['/blotters/new']}><Routes><Route path="/blotters/new" element={<BlotterFormPage />} /></Routes></MemoryRouter>);
     await user.selectOptions(screen.getByRole('combobox', { name: /incident category/i }), 'others');
     await user.type(document.getElementById('incident_datetime'), '2020-10-06T20:30');
-    await user.type(screen.getByRole('textbox', { name: /incident sitio \/ purok/i }), 'Demo Purok 1');
+    await user.selectOptions(screen.getByRole('combobox', { name: /incident sitio \/ purok/i }), 'Sitio Sudlon');
     await user.type(document.getElementById('complainant_name'), 'Synthetic Complainant');
     await user.type(screen.getByRole('textbox', { name: /incident narrative and initial actions/i }), 'Synthetic details for testing.');
     await user.click(screen.getByRole('radio', { name: 'Yes, details are known' }));
     await user.type(document.getElementById('respondent_name'), 'Synthetic Respondent');
     await user.type(document.getElementById('respondent_contact'), '09123456789');
-    await user.type(document.getElementById('respondent_sitio'), 'Other Purok');
+    await user.selectOptions(document.getElementById('respondent_sitio'), 'Sitio Avocado');
     await user.selectOptions(document.getElementById('respondent_resident_status'), 'resident');
     await user.click(screen.getByLabelText('Unknown'));
     await user.click(screen.getByRole('button', { name: 'Save as draft' }));

@@ -93,9 +93,10 @@ Use password hashing, a MySQL session store, HttpOnly/SameSite=Lax cookie, Secur
 - `GET /api/blotters/:id`: full tenant-scoped `Blotter`.
 - `GET /api/blotters/:id/events`: `{ "data": [CaseEvent] }`, chronological events, scoped through the parent blotter. Events include `id`, `event_type`, `actor_id`, `actor_name`, `created_at`, `from_status`, `to_status`, `reason`.
 - `PATCH /api/blotters/:id`: edit a draft. Body `{ "intake": <complete intake body with status "draft">, "expected_version": 1 }`. Only records whose status is `draft` can be edited (409 `CONFLICT` otherwise, or for a stale version). Case number, tenant, creator and creation time never change. A change increments `version` and appends a `draft_edited` event whose `reason` lists the changed fields; saving with no changes returns the record unchanged. Submitting a draft still goes through the status endpoint.
+- `PATCH /api/blotters/:id/lupon-member`: `{ "lupon_member_id": 5, "expected_version": 1 }`; null clears it. Sets who the parties should meet (Section 11). Only Pending Lupon cases can change it (409 `CONFLICT` otherwise, or for a stale version); an archived member or another barangay's member returns 422. A change increments `version` and appends a `lupon_assigned` event; the assignment stays on the record when the status changes later.
 - `PATCH /api/blotters/:id/status`: `{ "status": "settled_at_desk", "expected_version": 1, "reason": "Optional explanation" }`. Returns full updated blotter. `expected_version` is required; updates increment version atomically and append an event. Stale version or same-status update returns 409; reload before retrying.
 
-A returned `Blotter` includes all intake fields plus `id`, `case_id`, `barangay_id`, `city_id`, `created_by`, `creator_name`, `created_at`, `submitted_at` (null for draft), `updated_at`, `version` (starts 1), `source` (`walk_in` or `resident_report`), and `resident_report_id` (null for walk-in).
+A returned `Blotter` includes all intake fields plus `id`, `case_id`, `barangay_id`, `city_id`, `created_by`, `creator_name`, `created_at`, `submitted_at` (null for draft), `updated_at`, `version` (starts 1), `source` (`walk_in` or `resident_report`), `resident_report_id` (null for walk-in), and `lupon_member` (null, or `{ id, name, schedule, is_active }`).
 
 Transitions: Draft to Pending Lupon/Settled at Desk/Referred to PNP; Pending Lupon to Settled at Desk/Referred to PNP/Unresolved; a terminal status to Pending Lupon requires a trimmed 1–1000-character reason. Official cases never revert to Draft. A draft's first official transition sets `submitted_at` and never changes its original creator/time/number. No hard deletion.
 
@@ -197,3 +198,11 @@ Nothing is deleted. Archiving an administrator sets `is_active` to false, ends t
 ## 10. Sign-in limits
 
 Only failed sign-ins count: 10 failures for the same IP and username within 15 minutes return 429 `RATE_LIMITED` until the window ends; a successful sign-in clears the count. Public report submissions are limited to 30 per IP per 15 minutes.
+
+## 11. Lupon members
+
+Each barangay keeps a list of Lupon members and the days or times they are at the hall. Staff may read it; only administrators change it (403 `FORBIDDEN` otherwise). Members are archived with `is_active: false`, never deleted. Hearing dates, summons and outcomes are out of scope.
+
+- `GET /api/lupon-members`: `{ "data": [{ id, name, schedule, is_active }] }`, active members first, then by name.
+- `POST /api/lupon-members`: body `{ name, schedule }`, each 1–160 characters; `schedule` is free text such as "Mon/Wed, 8 AM–12 NN". Returns 201.
+- `PATCH /api/lupon-members/:id`: body contains at least one of `name`, `schedule`, `is_active`. Another barangay's member returns 404.

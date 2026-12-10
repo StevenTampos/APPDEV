@@ -254,6 +254,9 @@ button { color: inherit; }
 .audit-panel .detail-line:last-child { border: 0; }
 .immutable-note { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid #e9eeeb; color: #788588; font-size: 9px; line-height: 1.5; }
 .status-panel form { display: grid; gap: 12px; }
+.lupon-meet { margin: 0 0 12px; font-size: 13px; }
+.lupon-meet span, .lupon-meet em { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-style: normal; }
+.lupon-meet em { color: var(--danger); }
 .status-reason { margin-top: 12px; }
 .status-reason em { color: #7c8588; font-size: 9px; font-style: normal; font-weight: 400; }
 .success-inline { display: flex; align-items: center; gap: 5px; color: #34704b; font-size: 10px; }
