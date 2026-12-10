@@ -45,6 +45,23 @@ describe('blotter intake respondent fields', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toMatchObject({ respondent_unknown: true, respondent_name: null, respondent_contact: null, respondent_sitio: null, respondent_resident_status: 'unknown', status: 'draft' });
   }, 15000);
+
+  it('keeps a sitio outside the list when editing a draft and saves it in the format the API expects', async () => {
+    const user = userEvent.setup();
+    const record = {
+      id: 9, case_id: 'BLOT-DEMO-2020-00001', status: 'draft', version: 3, incident_type: 'others', incident_datetime: '2020-10-06T12:30:00.000Z', sitio: 'Purok Sampaguita',
+      complainant_name: 'Synthetic Complainant', complainant_resident_status: 'unknown', respondent_unknown: true, respondent_resident_status: 'unknown', narrative: 'Synthetic.',
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ data: record }), { status: 200 }));
+    render(<MemoryRouter initialEntries={['/blotters/9/edit']}><Routes><Route path="/blotters/:id/edit" element={<BlotterFormPage />} /><Route path="/blotters/:id" element={<p>Record page</p>} /></Routes></MemoryRouter>);
+    const custom = await screen.findByDisplayValue('Purok Sampaguita');
+    await user.clear(custom);
+    await user.type(custom, 'Purok Rosal');
+    await user.click(screen.getByRole('button', { name: 'Save draft changes' }));
+    expect(await screen.findByText('Record page')).toBeInTheDocument();
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(patch[1].body)).toMatchObject({ expected_version: 3, intake: { status: 'draft', sitio: 'Purok Rosal' } });
+  });
 });
 
 describe('blotter event history', () => {

@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CircleAlert } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../../api/client.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
-import { CATEGORY_OPTIONS, INITIAL_STATUS_OPTIONS, RESIDENCY_OPTIONS, blankIntake, buildIntake, getSitioOptions, intakeFromRecord, validateIntake } from '../../utils/intake.js';
+import { CATEGORY_OPTIONS, INITIAL_STATUS_OPTIONS, OTHER_SITIO_VALUE, RESIDENCY_OPTIONS, blankIntake, buildIntake, getSitioOptions, intakeFromRecord, validateIntake } from '../../utils/intake.js';
 
 function Field({ id, label, required, hint, error, children }) {
   return <div className={`field ${error ? 'field-invalid' : ''}`}><label htmlFor={id}>{label}{required && <span className="required-marker"> required</span>}</label>{hint && <span className="field-hint" id={`${id}-hint`}>{hint}</span>}{children}{error && <span className="field-error" id={`${id}-error`} role="alert"><CircleAlert size={13} />{error}</span>}</div>;
@@ -11,6 +11,49 @@ function Field({ id, label, required, hint, error, children }) {
 function TextInput({ id, value, onChange, type = 'text', maxLength, required, hint, error, ...props }) {
   const describedBy = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined;
   return <input id={id} type={type} value={value} onChange={onChange} maxLength={maxLength} required={required} aria-invalid={Boolean(error)} aria-describedby={describedBy} {...props} />;
+}
+function SitioSelectField({ id, label, value, onChange, options, required, hint, error, emptyLabel = 'Select a sitio or purok' }) {
+  const isCustom = Boolean(value) && !options.includes(value);
+  const selectValue = isCustom ? OTHER_SITIO_VALUE : value;
+  const handleSelectChange = (event) => {
+    const next = event.target.value;
+    onChange({ target: { value: next === OTHER_SITIO_VALUE ? ' ' : next } });
+  };
+  const handleSpecifyChange = (event) => {
+    const typed = event.target.value;
+    onChange({ target: { value: typed.trim() ? typed : ' ' } });
+  };
+  return (
+    <Field id={id} label={label} required={required} hint={hint} error={error}>
+      <select
+        id={id}
+        value={selectValue}
+        onChange={handleSelectChange}
+        required={required}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+      >
+        <option value="">{emptyLabel}</option>
+        {options.map((sitio) => (
+          <option key={sitio} value={sitio}>{sitio}</option>
+        ))}
+        <option value={OTHER_SITIO_VALUE}>Others (Please specify)</option>
+      </select>
+      {isCustom && (
+        <input
+          id={`${id}-specify`}
+          type="text"
+          value={value === ' ' ? '' : value}
+          onChange={handleSpecifyChange}
+          placeholder="Specify sitio, purok, or outside address…"
+          maxLength={120}
+          style={{ marginTop: '0.5rem' }}
+          aria-label={`Specify ${label.toLowerCase()}`}
+          autoFocus
+        />
+      )}
+    </Field>
+  );
 }
 export function BlotterFormPage() {
   const { id: editId } = useParams();
@@ -22,7 +65,7 @@ export function BlotterFormPage() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(null);
   const navigate = useNavigate();
-const { user } = useAuth();
+  const { user } = useAuth();
   const sitioOptions = getSitioOptions(user?.barangay);
 
   useEffect(() => {
@@ -87,18 +130,18 @@ const { user } = useAuth();
       <section className="form-section"><div className="form-section-heading"><span className="section-glyph">A</span><div><h2>Incident</h2><p>When and where it happened</p></div></div>
         <div className="form-grid"><Field id="incident_type" label="Incident category" required error={errors.incident_type}><select id="incident_type" value={values.incident_type} onChange={set('incident_type')} aria-invalid={Boolean(errors.incident_type)} aria-describedby={errors.incident_type ? 'incident_type-error' : undefined}><option value="">Select a category</option>{CATEGORY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
           <Field id="incident_datetime" label="Date and time" required hint="Philippine time (Asia/Manila)" error={errors.incident_datetime}><TextInput id="incident_datetime" type="datetime-local" value={values.incident_datetime} onChange={set('incident_datetime')} required error={errors.incident_datetime} /></Field>
-          <Field id="sitio" label="Incident sitio / purok" required error={errors.sitio}><select id="sitio" value={values.sitio} onChange={set('sitio')} required aria-invalid={Boolean(errors.sitio)} aria-describedby={errors.sitio ? 'sitio-error' : undefined}><option value="">Select a sitio or purok</option>{sitioOptions.map((sitio) => <option key={sitio} value={sitio}>{sitio}</option>)}</select></Field>
+          <SitioSelectField id="sitio" label="Incident sitio / purok" value={values.sitio} onChange={set('sitio')} options={sitioOptions} required error={errors.sitio} />
           <Field id="landmark" label="Landmark or street address" hint="Optional" error={errors.landmark}><TextInput id="landmark" value={values.landmark} onChange={set('landmark')} maxLength={255} error={errors.landmark} /></Field></div>
       </section>
       <section className="form-section"><div className="form-section-heading"><span className="section-glyph">B</span><div><h2>Complainant</h2><p>Person bringing the incident forward</p></div></div>
         <div className="form-grid"><Field id="complainant_name" label="Full name" required error={errors.complainant_name}><TextInput id="complainant_name" value={values.complainant_name} onChange={set('complainant_name')} maxLength={160} required error={errors.complainant_name} /></Field>
           <Field id="complainant_contact" label="Contact number" hint="Optional; at least seven digits if provided" error={errors.complainant_contact}><TextInput id="complainant_contact" value={values.complainant_contact} onChange={set('complainant_contact')} maxLength={20} error={errors.complainant_contact} inputMode="tel" /></Field>
-          <Field id="complainant_sitio" label="Home sitio / purok" hint="Optional; do not copy the incident location" error={errors.complainant_sitio}><select id="complainant_sitio" value={values.complainant_sitio} onChange={set('complainant_sitio')} aria-invalid={Boolean(errors.complainant_sitio)} aria-describedby={errors.complainant_sitio ? 'complainant_sitio-error' : 'complainant_sitio-hint'}><option value="">Not specified</option>{sitioOptions.map((sitio) => <option key={sitio} value={sitio}>{sitio}</option>)}</select></Field>
+          <SitioSelectField id="complainant_sitio" label="Home sitio / purok" hint="Optional; do not copy the incident location" value={values.complainant_sitio} onChange={set('complainant_sitio')} options={sitioOptions} emptyLabel="Not specified" error={errors.complainant_sitio} />
           <Field id="complainant_resident_status" label="Residency status" required error={errors.complainant_resident_status}><select id="complainant_resident_status" value={values.complainant_resident_status} onChange={set('complainant_resident_status')} aria-invalid={Boolean(errors.complainant_resident_status)}>{RESIDENCY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field></div>
       </section>
       <section className="form-section"><div className="form-section-heading"><span className="section-glyph">C</span><div><h2>Respondent</h2><p>Enter only details that are known</p></div></div>
         <Field id="respondent_unknown" label="Do you know who the respondent is?" required error={errors.respondent_unknown}><div className="choice-row"><label className={`choice-option ${respondentKnown ? 'choice-selected' : ''}`}><input type="radio" name="respondent_unknown" value="yes" checked={respondentKnown} onChange={set('respondent_unknown')} /><span>Yes, details are known</span></label><label className={`choice-option ${!respondentKnown ? 'choice-selected' : ''}`}><input type="radio" name="respondent_unknown" value="no" checked={!respondentKnown} onChange={set('respondent_unknown')} /><span>Unknown</span></label></div></Field>
-        {respondentKnown ? <div className="form-grid respondent-fields"><Field id="respondent_name" label="Full name" required error={errors.respondent_name}><TextInput id="respondent_name" value={values.respondent_name} onChange={set('respondent_name')} maxLength={160} required error={errors.respondent_name} /></Field><Field id="respondent_contact" label="Contact number" hint="Optional" error={errors.respondent_contact}><TextInput id="respondent_contact" value={values.respondent_contact} onChange={set('respondent_contact')} maxLength={20} error={errors.respondent_contact} inputMode="tel" /></Field><Field id="respondent_sitio" label="Home sitio / purok" hint="Optional; do not copy the incident location" error={errors.respondent_sitio}><select id="respondent_sitio" value={values.respondent_sitio} onChange={set('respondent_sitio')} aria-invalid={Boolean(errors.respondent_sitio)} aria-describedby={errors.respondent_sitio ? 'respondent_sitio-error' : 'respondent_sitio-hint'}><option value="">Not specified</option>{sitioOptions.map((sitio) => <option key={sitio} value={sitio}>{sitio}</option>)}</select></Field><Field id="respondent_resident_status" label="Residency status" required error={errors.respondent_resident_status}><select id="respondent_resident_status" value={values.respondent_resident_status} onChange={set('respondent_resident_status')} aria-invalid={Boolean(errors.respondent_resident_status)}>{RESIDENCY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field></div> : <p className="unknown-note">Respondent name, contact, home address, and residency will be recorded as unknown.</p>}
+        {respondentKnown ? <div className="form-grid respondent-fields"><Field id="respondent_name" label="Full name" required error={errors.respondent_name}><TextInput id="respondent_name" value={values.respondent_name} onChange={set('respondent_name')} maxLength={160} required error={errors.respondent_name} /></Field><Field id="respondent_contact" label="Contact number" hint="Optional" error={errors.respondent_contact}><TextInput id="respondent_contact" value={values.respondent_contact} onChange={set('respondent_contact')} maxLength={20} error={errors.respondent_contact} inputMode="tel" /></Field><SitioSelectField id="respondent_sitio" label="Home sitio / purok" hint="Optional; do not copy the incident location" value={values.respondent_sitio} onChange={set('respondent_sitio')} options={sitioOptions} emptyLabel="Not specified" error={errors.respondent_sitio} /><Field id="respondent_resident_status" label="Residency status" required error={errors.respondent_resident_status}><select id="respondent_resident_status" value={values.respondent_resident_status} onChange={set('respondent_resident_status')} aria-invalid={Boolean(errors.respondent_resident_status)}>{RESIDENCY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field></div> : <p className="unknown-note">Respondent name, contact, home address, and residency will be recorded as unknown.</p>}
       </section>
       <section className="form-section"><div className="form-section-heading"><span className="section-glyph">D</span><div><h2>What happened</h2><p>Write a factual summary in plain language</p></div></div>
         <Field id="narrative" label="Incident narrative and initial actions" required error={errors.narrative}><textarea id="narrative" rows="6" maxLength={5000} value={values.narrative} onChange={set('narrative')} aria-invalid={Boolean(errors.narrative)} aria-describedby={errors.narrative ? 'narrative-error' : 'narrative-count'} required /><span id="narrative-count" className="field-hint count-hint">{values.narrative.length.toLocaleString()} / 5,000 characters</span></Field>

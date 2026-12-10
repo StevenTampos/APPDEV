@@ -21,6 +21,8 @@ export const RESIDENCY_OPTIONS = [
   { value: 'unknown', label: 'Unknown' },
 ];
 
+export const OTHER_SITIO_VALUE = '__other__';
+
 export const SITIOS_BY_BARANGAY = {
   subangdaku: [
     'Aroma',
